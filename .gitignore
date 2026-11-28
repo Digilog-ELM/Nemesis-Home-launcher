@@ -1,0 +1,30 @@
+# ===== 절대 올리면 안 되는 것 =====
+# 런처 서명 키 (유출되면 남이 내 런처인 척 업데이트를 만들 수 있음)
+keys/
+*.key
+*.pub
+*.p12
+*.pfx
+*.jks
+
+# ===== 차에서 가져온 순정 파일 (현대·기아 저작물) =====
+Gen5W/Gen5WLauncher/oem/
+*.apk
+
+# ===== 다른 프로젝트 원본 (필요하면 따로 내려받기) =====
+Gen5W/HMG-API/
+
+# ===== 빌드 결과물과 도구 (다시 만들 수 있음) =====
+Gen5W/Gen5WLauncher/build/
+Gen5W/Gen5WLauncher/dist/
+Gen5W/Gen5WLauncher/.build-tools/
+*.zip
+*.jar
+*.dex
+*.class
+build_log.txt
+*.log
+
+# ===== 윈도우/맥 잡동사니 =====
+Thumbs.db
+.DS_Store
