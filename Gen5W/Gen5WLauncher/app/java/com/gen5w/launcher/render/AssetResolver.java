@@ -27,7 +27,7 @@ import java.util.Map;
  * or bundled APK assets, dispatching .svg files through MiniSvgDrawable.
  */
 public final class AssetResolver {
-    private static final String DEFAULT_ASSET_BASE = "packs/default";
+    private static final String DEFAULT_ASSET_BASE = ThemePackLoader.BUILT_IN_DIR;
     private static final int MAX_ASSET_READ_BYTES = 24 * 1024 * 1024;
     private static final int MAX_BITMAP_WIDTH = 1920;
     private static final int MAX_BITMAP_HEIGHT = 1080;

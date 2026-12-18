@@ -1,0 +1,27 @@
+[nemesis]
+version=1.1
+id=digilog.home-launcher
+name=HomeLauncher
+type=application,service
+package-version=@VERSION@
+short-desc="Custom homescreen launcher for NEMESIS Gen5W by Digilog-ELM"
+detailed-desc="Replaces the stock homescreen on NEMESIS Gen5W head units. Features 4 cluster gauges (speed/RPM), HEV/fuel card, media & live EQ, vehicle shortcuts, KR/EN auto-language, and 5-layer failsafe recovery. Runs on NEMESIS alone, no HMG-API needed."
+os="any"
+models="any"
+depends="!hmgapi.gen5w-launcher,!hmgapi.home-launcher"
+preinstall=scripts/preinstall.sh
+postinstall=scripts/postinstall.sh
+preuninstall=scripts/preuninstall.sh
+
+[app.0]
+kind=apk
+path=app/Gen5WLauncher.apk
+package=com.gen5w.launcher
+component=com.gen5w.launcher/.MainActivity
+
+[service.0]
+name=home-switcher
+kind=sh
+path=bin/run-svc.sh
+uid=root
+mode=restart

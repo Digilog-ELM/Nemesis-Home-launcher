@@ -124,6 +124,58 @@ public final class LayoutEngine {
         }
     }
 
+    /** An image widget whose picture is a file path from telemetry (Bluetooth cover art). */
+    public static final class ImageFileBinding {
+        final String key;
+        final ImageView view;
+        final float radiusFrac; // corner radius as a fraction of the picture width
+        String current = "";
+
+        ImageFileBinding(String key, ImageView view, float radiusFrac) {
+            this.key = key;
+            this.view = view;
+            this.radiusFrac = radiusFrac;
+        }
+
+        void apply(TelemetryModel.Snapshot s) {
+            String v = com.gen5w.launcher.ipc.CarPlayFix.art(s, key, s.getRaw(key));
+            boolean ok = com.gen5w.launcher.ipc.CarPlayFix.show(s, key, v);
+            if (!ok) {
+                if (!current.isEmpty()) {
+                    current = "";
+                    view.setImageDrawable(null);
+                }
+                if (view.getVisibility() != View.INVISIBLE) view.setVisibility(View.INVISIBLE);
+                return;
+            }
+            if (!v.equals(current)) {
+                android.graphics.Bitmap bm = null;
+                try {
+                    bm = android.graphics.BitmapFactory.decodeFile(v);
+                } catch (Throwable ignored) {
+                }
+                if (bm == null) return; // try again on the next update
+                current = v;
+                view.setImageBitmap(radiusFrac > 0 ? rounded(bm, radiusFrac * bm.getWidth()) : bm);
+            }
+            if (view.getVisibility() != View.VISIBLE) view.setVisibility(View.VISIBLE);
+        }
+
+        private static android.graphics.Bitmap rounded(android.graphics.Bitmap src, float r) {
+            try {
+                android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(src.getWidth(), src.getHeight(),
+                        android.graphics.Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(out);
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setShader(new android.graphics.BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+                c.drawRoundRect(new RectF(0, 0, src.getWidth(), src.getHeight()), r, r, p);
+                return out;
+            } catch (Throwable t) {
+                return src;
+            }
+        }
+    }
+
     public static final class AnimGateBinding {
         final String key;
         final AnimatedMediaLayer layer;
@@ -175,13 +227,16 @@ public final class LayoutEngine {
         public final List<PageScopedAnim> scopedAnims = new ArrayList<PageScopedAnim>();
         public final List<AnimGateBinding> animGates = new ArrayList<AnimGateBinding>();
         public final List<AnimSwitchBinding> animSwitches = new ArrayList<AnimSwitchBinding>();
+        public final List<ImageFileBinding> imageFiles = new ArrayList<ImageFileBinding>();
+        final List<ShortcutLedDrawable> shortcutLeds = new ArrayList<ShortcutLedDrawable>();
+        /** hev_card: tap toggles hybrid <-> fuel view */
+        HevFuelCardController fuelCard;
         public TextView barToggleSub;
         public TextView soundToggleSub;
         public boolean preferMph = false;
         public boolean preferCelsius = false;
         private boolean animationsActive = true;
         private final SimpleDateFormat clockTimeFormat = new SimpleDateFormat("h:mm a", Locale.US);
-        private final SimpleDateFormat clockDateFormat = new SimpleDateFormat("EEE, MMM d", Locale.US);
 
         public void setAnimationsActive(boolean active) {
             this.animationsActive = active;
@@ -239,8 +294,8 @@ public final class LayoutEngine {
                 return;
             }
             Date now = new Date();
-            String t = clockTimeFormat.format(now);
-            String d = clockDateFormat.format(now).toUpperCase(Locale.US);
+            String t = ClockMode.time(clockTimeFormat, now, clockTimes);
+            String d = ClockMode.date(now);
             for (TextView tv : clockTimes) setTextIfChanged(tv, t);
             for (TextView tv : clockDates) setTextIfChanged(tv, d);
         }
@@ -252,12 +307,26 @@ public final class LayoutEngine {
             for (AnimSwitchBinding sw : animSwitches) {
                 sw.apply(s.getRaw(sw.key));
             }
+            for (ImageFileBinding ib : imageFiles) {
+                ib.apply(s);
+            }
+            for (ShortcutLedDrawable led : shortcutLeds) {
+                led.setValue(s.getRaw(led.key));
+            }
             for (BadgeBinding b : telemetryBadges) {
                 setTextIfChanged(b.valueView, resolveTelemetryValue(b.spec.telemetryKey, b.spec.unit, s));
             }
+            HevFuelCardController fc = fuelCard;
+            boolean korean = AppLang.isKorean();
             for (DynamicTextBinding dt : dynamicTexts) {
+                if (fc != null && fc.blocks(dt.spec.id)) continue;
                 if (dt.titleView != null) {
-                    setTextIfChanged(dt.titleView, formatDynamicText(dt.spec.title, dt.spec.telemetryKey, dt.spec.unit, s, dt.titleBlankUsesValue));
+                    if ("hev_mode".equals(dt.spec.id) || "hev.mode_text".equals(dt.spec.telemetryKey)) {
+                        setTextIfChanged(dt.titleView,
+                                GaugeLogic.hevStatusText(s.getRaw("hev.mode_name"), s.getRaw("hev.mode_text"), korean));
+                    } else {
+                        setTextIfChanged(dt.titleView, formatDynamicText(dt.spec.title, dt.spec.telemetryKey, dt.spec.unit, s, dt.titleBlankUsesValue));
+                    }
                 }
                 if (dt.subView != null) {
                     setTextIfChanged(dt.subView, formatDynamicText(dt.spec.subtitle, dt.spec.telemetryKey, dt.spec.unit, s, dt.subBlankUsesValue));
@@ -267,6 +336,7 @@ public final class LayoutEngine {
                 }
             }
             for (ProgressBarBinding pb : progressBars) {
+                if (fc != null && fc.blocks(pb.spec.id)) continue;
                 String k = pb.spec.telemetryKey;
                 String u = pb.spec.unit;
                 float val = parseTelemetryNumeric(k, u, s, Float.NaN);
@@ -283,7 +353,13 @@ public final class LayoutEngine {
                 }
                 pb.bar.setTelemetry(pct, textOverlay);
             }
+            if (fc != null) fc.update(s);
             for (RingGaugeBinding rg : ringGauges) {
+                if (rg.cluster != null) {
+                    rg.cluster.setTelemetry(s.getRaw("speed"), s.getRaw("engine.rpm"));
+                    rg.cluster.setHevStatus(s.getRaw("hev.mode_name"), s.getRaw("hev.mode_text"));
+                    continue;
+                }
                 String k = (rg.spec.telemetryKey == null || rg.spec.telemetryKey.isEmpty()) ? "hv.soc" : rg.spec.telemetryKey;
                 String u = rg.spec.unit;
                 float val = parseTelemetryNumeric(k, u, s, Float.NaN);
@@ -400,7 +476,7 @@ public final class LayoutEngine {
         }
 
         private String formatDynamicText(String template, String primaryKey, String unitOverride, TelemetryModel.Snapshot s, boolean blankUsesPrimary) {
-            String tpl = template == null ? "" : template;
+            String tpl = AppLang.localizeLayoutTitle(template == null ? "" : template, AppLang.isKorean());
             if (tpl.isEmpty()) {
                 return blankUsesPrimary && primaryKey != null && !primaryKey.isEmpty()
                         ? resolveTelemetryValue(primaryKey, unitOverride, s)
@@ -513,7 +589,7 @@ public final class LayoutEngine {
             if ("conditioning.state".equals(k)) return 5.0;
             if (k.startsWith("tyre.") && k.endsWith("_psi")) return 55.0;
             if (k.startsWith("seat_heat.") || k.startsWith("seat_vent.")) return 3.0;
-            if ("wheel_heat".equals(k) || "defogger".equals(k) || "engine_sound.on".equals(k) || "gear.park".equals(k) || "parking_brake".equals(k)
+            if ("wheel_heat".equals(k) || "defogger".equals(k) || "gear.park".equals(k) || "parking_brake".equals(k)
                     || "charging".equals(k) || "hv.ready".equals(k) || "moving".equals(k)
                     || "hv.conditioning_active".equals(k) || "hv.conditioning_failure".equals(k)
                     || "hv.v2l_active".equals(k) || "driving.restricted".equals(k)
@@ -662,7 +738,7 @@ public final class LayoutEngine {
                 String r = s.getRaw(k);
                 return "--".equals(r) ? "--" : ("1".equals(r) ? "HEATING" : "IDLE");
             }
-            if ("wheel_heat".equals(k) || "defogger".equals(k) || "engine_sound.on".equals(k)) {
+            if ("wheel_heat".equals(k) || "defogger".equals(k)) {
                 String r = s.getRaw(k);
                 return "--".equals(r) ? "--" : ("1".equals(stripTrailingZero(r)) ? "ON" : "OFF");
             }
@@ -914,10 +990,17 @@ public final class LayoutEngine {
     public static final class RingGaugeBinding {
         final WidgetSpec spec;
         final CircularRingGaugeView gauge;
+        /** set instead of gauge for the speed ring: the center cluster (speed / rpm, 4 designs) */
+        final CenterClusterGaugeView cluster;
 
         RingGaugeBinding(WidgetSpec spec, CircularRingGaugeView gauge) {
+            this(spec, gauge, null);
+        }
+
+        RingGaugeBinding(WidgetSpec spec, CircularRingGaugeView gauge, CenterClusterGaugeView cluster) {
             this.spec = spec;
             this.gauge = gauge;
+            this.cluster = cluster;
         }
     }
 
@@ -1031,6 +1114,9 @@ public final class LayoutEngine {
         LayoutEngine engine = new LayoutEngine(context, pack, assets, viewportW, viewportH, handler);
         View rootView = engine.buildNode(pack.root, false);
         engine.populateStandalonePageIndicators();
+        if (engine.bindings.fuelCard != null) {
+            engine.bindings.fuelCard.bind(engine.bindings, assets);
+        }
         engine.bindings.syncScopedAnimations();
         rootView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1152,6 +1238,9 @@ public final class LayoutEngine {
 
         View host = wrapContainerEffectsIfNeeded(container, panel, !panelHasAction);
         applyOpacity(host, panel.style);
+        if (!panelHasAction && !ancestorHandlesClicks && HevFuelCardController.CARD_ID.equals(panel.id)) {
+            bindings.fuelCard = new HevFuelCardController(context, host, panel);
+        }
         if (panelHasAction) {
             applyInteractiveStyle(host, panel.style);
             bindClickAndAnim(host, panel, panel.action);
@@ -1346,7 +1435,14 @@ public final class LayoutEngine {
         title.setTextColor(w.style.textColor);
         applyTextTypography(title, w.style, 22f, false, true);
         title.setGravity(hGrav);
-        if (w.wrapText || w.maxLines > 1) {
+        if (w.marquee) {
+            // long titles scroll right to left; setTextIfChanged keeps the scroll running between updates
+            title.setSingleLine(true);
+            title.setHorizontallyScrolling(true);
+            title.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+            title.setMarqueeRepeatLimit(-1);
+            title.setSelected(true);
+        } else if (w.wrapText || w.maxLines > 1) {
             title.setSingleLine(false);
             title.setMaxLines(Math.max(2, w.maxLines));
         } else {
@@ -1356,7 +1452,7 @@ public final class LayoutEngine {
         if (hasPrimaryBinding) {
             title.setText(bindings.formatDynamicText(w.title, w.telemetryKey, w.unit, TelemetryModel.Snapshot.EMPTY, isAtomicText));
         } else {
-            title.setText(w.title);
+            title.setText(AppLang.localizeLayoutTitle(w.title, AppLang.isKorean(context)));
         }
         ll.addView(title);
 
@@ -1444,6 +1540,13 @@ public final class LayoutEngine {
                 iv = new ImageView(context);
             }
             iv.setScaleType("cover".equalsIgnoreCase(w.scaleType) ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+            if ("image".equals(w.kind) && (assetRef == null || assetRef.isEmpty())
+                    && w.telemetryKey != null && !w.telemetryKey.trim().isEmpty()) {
+                iv.setVisibility(View.INVISIBLE);
+                float refW = w.width > 0 ? w.width : (w.bounds != null && w.bounds.length > 2 ? w.bounds[2] : 120f);
+                float frac = refW > 0 ? Math.min(0.5f, effectiveCornerRadiusPx(w.style) / refW) : 0f;
+                bindings.imageFiles.add(new ImageFileBinding(w.telemetryKey.trim(), iv, frac));
+            }
             mediaView = iv;
         }
 
@@ -1469,6 +1572,9 @@ public final class LayoutEngine {
     }
 
     private View buildSocRingWidget(WidgetSpec w, boolean ancestorHandlesClicks) {
+        if ("speed".equals(TelemetryModel.canonicalKey(w.telemetryKey == null ? "" : w.telemetryKey.trim()))) {
+            return buildCenterClusterWidget(w, ancestorHandlesClicks);
+        }
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
@@ -1508,6 +1614,18 @@ public final class LayoutEngine {
         applyOpacity(host, w.style);
         finalizeInteractiveOrStatic(host, w, ownAction);
         return host;
+    }
+
+    /** speed ring -> center cluster gauge (side launcher designs, tap/swipe/hold), sized by the widget's width/height. */
+    private View buildCenterClusterWidget(WidgetSpec w, boolean ancestorHandlesClicks) {
+        FrameLayout frame = new FrameLayout(context);
+        CenterClusterGaugeView cluster = new CenterClusterGaugeView(context, w.style.accentColor);
+        int cw = w.width > 0 ? sx(w.width) : smin(568);
+        int ch = w.height > 0 ? sy(w.height) : smin(340);
+        frame.addView(cluster, new FrameLayout.LayoutParams(cw, ch, Gravity.CENTER));
+        bindings.ringGauges.add(new RingGaugeBinding(w, null, cluster));
+        applyOpacity(frame, w.style);
+        return frame;
     }
 
     private View buildClockWidget(WidgetSpec w, boolean ancestorHandlesClicks) {
@@ -1693,7 +1811,7 @@ public final class LayoutEngine {
         TextView title = new TextView(context);
         title.setText(hasTitleBinding
                 ? bindings.formatDynamicText(w.title, w.telemetryKey, w.unit, TelemetryModel.Snapshot.EMPTY, true)
-                : w.title);
+                : AppLang.localizeLayoutTitle(w.title, AppLang.isKorean(context)));
         title.setTextColor(w.style.textColor);
         applyTextTypography(title, w.style, 19f, false, true);
         title.setSingleLine(true);
@@ -1778,7 +1896,7 @@ public final class LayoutEngine {
         TextView title = new TextView(context);
         title.setText(hasTitleBinding
                 ? bindings.formatDynamicText(w.title, w.telemetryKey, w.unit, TelemetryModel.Snapshot.EMPTY, true)
-                : w.title);
+                : AppLang.localizeLayoutTitle(w.title, AppLang.isKorean(context)));
         title.setTextColor(w.style.textColor);
         applyTextTypography(title, w.style, 26f, false, true);
         title.setSingleLine(true);
@@ -1815,7 +1933,19 @@ public final class LayoutEngine {
         }
 
         boolean ownAction = !ancestorHandlesClicks && hasAction(w.action);
-        View host = wrapContainerEffectsIfNeeded(card, w, false);
+        View content = card;
+        // user shortcut tiles light up like the side launcher (accent border + amber LED at the bottom)
+        if (!w.slot.isEmpty() && !w.telemetryKey.trim().isEmpty()) {
+            FrameLayout ledFrame = new FrameLayout(context);
+            ledFrame.addView(card, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            ShortcutLedDrawable led = new ShortcutLedDrawable(TelemetryModel.canonicalKey(w.telemetryKey.trim()),
+                    smin(effectiveCornerRadiusPx(w.style)), smin(100f) / 100f, effectiveAccentColor(w.style));
+            ledFrame.setForeground(led);
+            bindings.shortcutLeds.add(led);
+            content = ledFrame;
+        }
+        View host = wrapContainerEffectsIfNeeded(content, w, false);
         applyOpacity(host, w.style);
         finalizeInteractiveOrStatic(host, w, ownAction);
         return host;
@@ -1941,6 +2071,30 @@ public final class LayoutEngine {
         // Without this, Android also plays the View's default click: a double beep per tap.
         view.setSoundEffectsEnabled(false);
         registerIdleAnim(WidgetAnimator.attach(view, node.animation, true));
+        if (action != null && "toggle_language_hold".equals(action.type)) {
+            view.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (handler == null) return;
+                    ActionSpec hint = new ActionSpec();
+                    hint.type = "toggle_language_tap";
+                    handler.onAction(v, node, hint);
+                }
+            });
+            view.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    if (handler == null) return false;
+                    try {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                    } catch (Throwable ignored) {
+                    }
+                    handler.onAction(v, node, action);
+                    return true;
+                }
+            });
+            return;
+        }
         view.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -2216,6 +2370,23 @@ public final class LayoutEngine {
             textPaint.setTextAlign(Paint.Align.CENTER);
         }
 
+        private int overrideColor;
+
+        /** Solid fill colour instead of the theme gradient (0 = back to the gradient), e.g. low fuel red. */
+        public void setOverrideColor(int color) {
+            if (color == overrideColor) return;
+            overrideColor = color;
+            if (color != 0) {
+                fillPaint.setShader(null);
+                fillPaint.setColor(color);
+            } else {
+                fillPaint.setColor(fillStartColor);
+                lastShaderW = -1;   // rebuild the gradient on the next draw
+                lastShaderH = -1;
+            }
+            invalidate();
+        }
+
         public void setTelemetry(float pct, String text) {
             float nextPct = Float.isNaN(pct) ? 0f : Math.max(0f, Math.min(100f, pct));
             String nextText = text == null ? "" : text;
@@ -2239,7 +2410,7 @@ public final class LayoutEngine {
 
             float frac = progressPct / 100f;
             if (frac > 0.001f) {
-                if (fillEndColor != 0 && (w != lastShaderW || h != lastShaderH)) {
+                if (overrideColor == 0 && fillEndColor != 0 && (w != lastShaderW || h != lastShaderH)) {
                     lastShaderW = w;
                     lastShaderH = h;
                     fillPaint.setShader(vertical

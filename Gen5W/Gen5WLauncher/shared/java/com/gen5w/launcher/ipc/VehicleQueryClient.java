@@ -1,7 +1,5 @@
 package com.gen5w.launcher.ipc;
 
-import hmgapi.client.HmgApi;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -186,81 +184,11 @@ public final class VehicleQueryClient {
     }
 
     private boolean queryChunkWithIsolation(List<String> chunk, Map<String, String> out, StringBuilder errNote) {
-        HmgApi.Result r = invokeVehicle(chunk, errNote);
-        if (r == null) {
-            return false;
-        }
-        if (r.code == 0) {
-            Map<String, String> parsed = parseVehicleLines(r.text);
-            if (!parsed.isEmpty()) {
-                out.putAll(parsed);
-                return true;
-            }
-            return false;
-        }
-        if (chunk.size() == 1) {
-            if (r.code == 13 || r.code == 2) {
-                quarantineKey(chunk.get(0));
-            }
-            noteResultError(r, errNote);
-            return false;
-        }
-        if (r.code == 13 || r.code == 2) {
-            // One undeclared/unsupported reading fails the entire hmgapid batch; probe individually.
-            boolean gotAny = false;
-            for (String key : chunk) {
-                List<String> single = new ArrayList<String>(1);
-                single.add(key);
-                HmgApi.Result kr = invokeVehicle(single, errNote);
-                if (kr == null) continue;
-                if (kr.code == 0) {
-                    Map<String, String> singleParsed = parseVehicleLines(kr.text);
-                    if (!singleParsed.isEmpty()) {
-                        out.putAll(singleParsed);
-                        gotAny = true;
-                    }
-                } else if (kr.code == 13 || kr.code == 2) {
-                    quarantineKey(key);
-                }
-            }
-            if (!gotAny) {
-                noteResultError(r, errNote);
-            }
-            return gotAny;
-        }
-        noteResultError(r, errNote);
         return false;
-    }
-
-    private static HmgApi.Result invokeVehicle(List<String> keys, StringBuilder errNote) {
-        try {
-            HmgApi api = HmgApi.connect().timeout(CALL_TIMEOUT_MS);
-            String[] args = new String[keys.size() + 1];
-            args[0] = "vehicle";
-            for (int i = 0; i < keys.size(); i++) {
-                args[i + 1] = keys.get(i);
-            }
-            return api.call(args);
-        } catch (Throwable t) {
-            if (errNote.length() < 120) {
-                if (errNote.length() > 0) errNote.append("; ");
-                errNote.append("err=").append(t.getMessage());
-            }
-            return null;
-        }
     }
 
     private void quarantineKey(String key) {
         quarantinedUntilMonoMs.put(key, Long.valueOf(monoMs() + REJECT_QUARANTINE_MS));
-    }
-
-    private static void noteResultError(HmgApi.Result r, StringBuilder errNote) {
-        if (errNote.length() >= 120) return;
-        if (errNote.length() > 0) errNote.append("; ");
-        errNote.append("code=").append(r.code);
-        if (r.text != null && !r.text.trim().isEmpty()) {
-            errNote.append(" (").append(firstLine(r.text)).append(')');
-        }
     }
 
     private static List<List<String>> chunkKeys(List<String> keys, int maxChunkSize) {

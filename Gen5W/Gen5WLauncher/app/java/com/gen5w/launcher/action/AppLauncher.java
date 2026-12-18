@@ -564,16 +564,47 @@ public final class AppLauncher {
         }
     }
 
-    private static boolean launchProjection(Context context, ActionSpec action) {
-        String[][] candidates = new String[][] {
-                { "com.daudio.app.dipo", "" },
-                { "com.google.android.projection.sink", "" },
-                { action.pkg, action.cls },
-                { "com.daudio.app.phoneprojection", "com.daudio.app.phoneprojection.settings.ui.DeviceConnectionSettings" }
-        };
+    /** phone.aa from the service ("connected" / "disconnected" / null); set by MainActivity. */
+    public static volatile String phoneAa;
+
+    private static boolean launchProjection(final Context context, ActionSpec action) {
+        // Open the projection that is actually in use. The old order always tried the CarPlay
+        // app first, which "starts" even with no iPhone, so Android Auto was never reached.
+        String[] aa = { "com.google.android.projection.sink", ".ui.MainActivity" };
+        String[] carplay = { "com.daudio.app.dipo", ".ui.DipoActivity" };
+        String[] connections = { "com.daudio.app.phoneprojection",
+                "com.daudio.app.phoneprojection.settings.ui.DeviceConnectionSettings" };
+        String last = com.gen5w.launcher.ipc.MediaInfoStore.lastProjectionSource();
+        String[][] candidates;
+        if ("connected".equals(phoneAa)) {
+            // the service saw Android Auto report its session up, music playing or not
+            candidates = new String[][] { aa, carplay, connections };
+        } else if ("carplay".equals(last)) {
+            candidates = new String[][] { carplay, aa, connections };
+        } else if ("aa".equals(last)) {
+            candidates = new String[][] { aa, carplay, connections };
+        } else {
+            // no phone projected yet: the device connection screen shows how to connect one
+            candidates = new String[][] { connections, { action.pkg, action.cls } };
+        }
+        if (candidates[0] == aa) {
+            // Android Auto's MainActivity is not exported (probe19: "Permission Denial ... not exported
+            // from uid 1000"), so a normal startActivity fails and used to fall through to CarPlay.
+            // The root service's "am start" is allowed to open it, like the stock launcher (system uid) does.
+            SwitcherClient.runRootAmAsync("start", aa[0], aa[1], "android.intent.action.MAIN", "", "", "",
+                    new SwitcherClient.SimpleCallback() {
+                        @Override
+                        public void onResult(boolean ok, String message) {
+                            if (!ok) {
+                                Toast.makeText(context, "Android Auto could not be opened", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+            return true;
+        }
         for (String[] pair : candidates) {
             if (pair[0] != null && !pair[0].isEmpty()) {
-                if (!pair[1].isEmpty() && tryStartComponent(context, pair[0], pair[1])) {
+                if (pair[1] != null && !pair[1].isEmpty() && tryStartComponent(context, pair[0], pair[1])) {
                     return true;
                 }
                 if (tryLaunchPackage(context, pair[0])) {

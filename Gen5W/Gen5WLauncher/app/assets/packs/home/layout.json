@@ -1,0 +1,1342 @@
+{
+  "shortcutCatalog": [
+    {
+      "id": "climate",
+      "title": "공조",
+      "widget": {
+        "id": "climate",
+        "kind": "tile",
+        "title": "공조",
+        "subtitle": "{value} · {climate.driver_temp}",
+        "icon": "icons/{palette}/climate.svg",
+        "telemetryKey": "climate.on",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "climate_auto_power_toggle"
+        }
+      }
+    },
+    {
+      "id": "rear_defrost",
+      "title": "뒷유리 열선",
+      "widget": {
+        "id": "rear_defrost",
+        "kind": "tile",
+        "title": "뒷유리 열선",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/rear_defrost.svg",
+        "telemetryKey": "defogger",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "rear_defrost_toggle"
+        }
+      }
+    },
+    {
+      "id": "ac",
+      "title": "에어컨",
+      "widget": {
+        "id": "ac",
+        "kind": "tile",
+        "title": "에어컨",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/ac.svg",
+        "telemetryKey": "climate.ac",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "climate_ac_toggle"
+        }
+      }
+    },
+    {
+      "id": "wheel_heat",
+      "title": "핸들 열선",
+      "widget": {
+        "id": "wheel_heat",
+        "kind": "tile",
+        "title": "핸들 열선",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/steering.svg",
+        "telemetryKey": "wheel_heat",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "wheel_heat_toggle"
+        }
+      }
+    },
+    {
+      "id": "seat_heat_driver",
+      "title": "운전석 열선",
+      "widget": {
+        "id": "seat_heat_driver",
+        "kind": "tile",
+        "title": "운전석 열선",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/seat.svg",
+        "telemetryKey": "seat_heat.driver",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "seat_heat_driver_cycle"
+        }
+      }
+    },
+    {
+      "id": "seat_heat_passenger",
+      "title": "조수석 열선",
+      "widget": {
+        "id": "seat_heat_passenger",
+        "kind": "tile",
+        "title": "조수석 열선",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/seat.svg",
+        "telemetryKey": "seat_heat.passenger",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "seat_heat_passenger_cycle"
+        }
+      }
+    },
+    {
+      "id": "seat_vent_driver",
+      "title": "운전석 통풍",
+      "widget": {
+        "id": "seat_vent_driver",
+        "kind": "tile",
+        "title": "운전석 통풍",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/seat_vent.svg",
+        "telemetryKey": "seat_vent.driver",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "seat_vent_driver_cycle"
+        }
+      }
+    },
+    {
+      "id": "seat_vent_passenger",
+      "title": "조수석 통풍",
+      "widget": {
+        "id": "seat_vent_passenger",
+        "kind": "tile",
+        "title": "조수석 통풍",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/seat_vent.svg",
+        "telemetryKey": "seat_vent.passenger",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "seat_vent_passenger_cycle"
+        }
+      }
+    },
+    {
+      "id": "front_defrost",
+      "title": "앞유리 성에",
+      "widget": {
+        "id": "front_defrost",
+        "kind": "tile",
+        "title": "앞유리 성에",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/front_defrost.svg",
+        "telemetryKey": "climate.front_defrost",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "climate_front_defrost_toggle"
+        }
+      }
+    },
+    {
+      "id": "recirc",
+      "title": "내기 순환",
+      "widget": {
+        "id": "recirc",
+        "kind": "tile",
+        "title": "내기 순환",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/recirc.svg",
+        "telemetryKey": "climate.recirc",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "climate_recirc_toggle"
+        }
+      }
+    },
+    {
+      "id": "door_lock",
+      "title": "도어 잠금",
+      "widget": {
+        "id": "door_lock",
+        "kind": "tile",
+        "title": "도어 잠금",
+        "subtitle": "{value}",
+        "icon": "icons/{palette}/door_lock.svg",
+        "telemetryKey": "door.lock_state",
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "subTextColor": "@{value}",
+          "iconSizePx": 48,
+          "titleSizePx": 24,
+          "subtitleSizePx": 20,
+          "paddingPx": [
+            20,
+            18,
+            20,
+            18
+          ]
+        },
+        "animation": {
+          "pressScale": 0.95
+        },
+        "action": {
+          "type": "car_cmd",
+          "cmd": "door_lock_toggle"
+        }
+      }
+    }
+  ],
+  "shortcutSlots": [
+    {
+      "slot": "s1",
+      "option": "climate"
+    },
+    {
+      "slot": "s2",
+      "option": "rear_defrost"
+    },
+    {
+      "slot": "s3",
+      "option": "ac"
+    },
+    {
+      "slot": "s4",
+      "option": "wheel_heat"
+    },
+    {
+      "slot": "s5",
+      "option": "seat_heat_driver"
+    },
+    {
+      "slot": "s6",
+      "option": "seat_heat_passenger"
+    }
+  ],
+  "driveModePalettes": [
+    {
+      "mode": "ECO",
+      "palette": "teal"
+    },
+    {
+      "mode": "NORMAL",
+      "palette": "navy"
+    },
+    {
+      "mode": "SPORT",
+      "palette": "red"
+    },
+    {
+      "mode": "SMART",
+      "palette": "navy"
+    },
+    {
+      "mode": "SNOW",
+      "palette": "white"
+    }
+  ],
+  "formatVersion": 2,
+  "id": "home-launcher-flow",
+  "name": "Home-Launcher · Flow",
+  "author": "Digilog-ELM",
+  "version": "4.8.0",
+  "revision": 2,
+  "category": "OEM+",
+  "minAppVersion": "0.4.17",
+  "compatibleVersions": [
+    "0.4.17+"
+  ],
+  "createdAt": "2026-11-27T09:00:00Z",
+  "updatedAt": "2026-12-12T16:00:00Z",
+  "description": "Kia Sorento Hybrid dashboard on black with 5 colour palettes (button top-right) for the Home-Launcher build of Gen5WLauncher: now-playing card with track progress, live equalizer and previous / play-pause / next controls (radio: channel and mute), hybrid energy-flow mode with battery bars, speed ring, current trip fuel economy and six rearrangeable shortcut tiles (long-press: swap or pick from 11 car controls).",
+  "referenceWidth": 1920,
+  "referenceHeight": 720,
+  "palettes": [
+    {
+      "id": "teal",
+      "name": "청록",
+      "colors": {
+        "accent": "#FF2DD4BF",
+        "accent2": "#FFFBBF24",
+        "text": "#FFF1F5F9",
+        "value": "#FF2DD4BF",
+        "card": "#E60E1A1E",
+        "cardEnd": "#E60C2125",
+        "cardSolid": "#F20E1A1E",
+        "cardSolidEnd": "#F20C2125",
+        "border": "#552DD4BF",
+        "pressed": "#F0195B56"
+      }
+    },
+    {
+      "id": "white",
+      "name": "화이트",
+      "colors": {
+        "accent": "#FFF5F5F5",
+        "accent2": "#FF9CA3AF",
+        "text": "#FFFFFFFF",
+        "value": "#FFE5E7EB",
+        "card": "#E6131518",
+        "cardEnd": "#E616181C",
+        "cardSolid": "#F2131518",
+        "cardSolidEnd": "#F216181C",
+        "border": "#55F5F5F5",
+        "pressed": "#F0626365"
+      }
+    },
+    {
+      "id": "navy",
+      "name": "남색",
+      "colors": {
+        "accent": "#FF6EA8FF",
+        "accent2": "#FFB9D3FF",
+        "text": "#FFF5F8FF",
+        "value": "#FF8FBCFF",
+        "card": "#E60D162B",
+        "cardEnd": "#E60B1A3B",
+        "cardSolid": "#F20D162B",
+        "cardSolidEnd": "#F20B1A3B",
+        "border": "#556EA8FF",
+        "pressed": "#F02F4975"
+      }
+    },
+    {
+      "id": "red",
+      "name": "레드",
+      "colors": {
+        "accent": "#FFFF4D57",
+        "accent2": "#FFFF9F5A",
+        "text": "#FFFFF5F5",
+        "value": "#FFFF6B73",
+        "card": "#E61E0F12",
+        "cardEnd": "#E6290D10",
+        "cardSolid": "#F21E0F12",
+        "cardSolidEnd": "#F2290D10",
+        "border": "#55FF4D57",
+        "pressed": "#F06D252A"
+      }
+    },
+    {
+      "id": "purple",
+      "name": "퍼플",
+      "colors": {
+        "accent": "#FFA78BFA",
+        "accent2": "#FFF0ABFC",
+        "text": "#FFFAF7FF",
+        "value": "#FFC4B5FD",
+        "card": "#E6171227",
+        "cardEnd": "#E61B1234",
+        "cardSolid": "#F2171227",
+        "cardSolidEnd": "#F21B1234",
+        "border": "#55A78BFA",
+        "pressed": "#F0493C71"
+      }
+    }
+  ],
+  "tokens": {
+    "showSystemBar": false,
+    "soundMode": "system",
+    "speedUnit": "kmh",
+    "tempUnit": "C",
+    "cornerRadiusPx": 22,
+    "accentColor": "@{accent}",
+    "okColor": "#FF10B981",
+    "warnColor": "@{accent2}",
+    "dangerColor": "#FFEF4444"
+  },
+  "background": {
+    "type": "bitmap",
+    "bitmapAsset": "media/bkg_{palette}.jpg",
+    "primaryColor": "#FF000000",
+    "secondaryColor": "#FF050505",
+    "accentColor": "@{accent}",
+    "secondaryAccentColor": "@{accent2}",
+    "dimColor": "#00000000",
+    "fps": 16,
+    "speed": 1.0
+  },
+  "root": {
+    "id": "root",
+    "type": "panel",
+    "layout": "freeform",
+    "style": {
+      "transparent": true
+    },
+    "children": [
+      {
+        "id": "clock",
+        "kind": "clock",
+        "bounds": [
+          48,
+          40,
+          560,
+          96
+        ],
+        "style": {
+          "transparent": true,
+          "textColor": "@{text}",
+          "accentColor": "@{accent}",
+          "subTextColor": "@{accent}",
+          "titleSizePx": 72,
+          "subtitleSizePx": 20,
+          "textAlign": "left",
+          "verticalAlign": "center",
+          "fontFamily": "sans-serif-light",
+          "fontWeight": "normal"
+        }
+      },
+      {
+        "id": "media_card",
+        "type": "panel",
+        "layout": "flex_col",
+        "bounds": [
+          48,
+          148,
+          560,
+          440
+        ],
+        "gapPx": 8,
+        "paddingPx": [
+          24,
+          18,
+          24,
+          18
+        ],
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "paddingPx": [
+            24,
+            18,
+            24,
+            18
+          ]
+        },
+        "children": [
+          {
+            "id": "med_hdr",
+            "type": "panel",
+            "layout": "flex_row",
+            "height": 34,
+            "gapPx": 10,
+            "style": {
+              "transparent": true
+            },
+            "children": [
+              {
+                "id": "med_ic",
+                "kind": "icon",
+                "icon": "icons/{palette}/music.svg",
+                "width": 32,
+                "height": 32,
+                "scaleType": "fit",
+                "style": {
+                  "transparent": true,
+                  "iconSizePx": 28
+                }
+              },
+              {
+                "id": "med_hdr_t",
+                "kind": "text",
+                "title": "지금 재생 중",
+                "style": {
+                  "transparent": true,
+                  "textColor": "@{accent}",
+                  "titleSizePx": 21,
+                  "textAlign": "left",
+                  "verticalAlign": "center",
+                  "fontWeight": "normal"
+                },
+                "flexWeight": 1
+              }
+            ]
+          },
+          {
+            "id": "med_info",
+            "type": "panel",
+            "layout": "flex_row",
+            "height": 130,
+            "gapPx": 14,
+            "style": {
+              "transparent": true
+            },
+            "children": [
+              {
+                "id": "med_txt",
+                "type": "panel",
+                "layout": "flex_col",
+                "flexWeight": 1,
+                "gapPx": 8,
+                "style": {
+                  "transparent": true
+                },
+                "children": [
+                  {
+                    "id": "med_now",
+                    "kind": "text",
+                    "title": "{media.now}",
+                    "style": {
+                      "transparent": true,
+                      "textColor": "@{text}",
+                      "titleSizePx": 38,
+                      "textAlign": "left",
+                      "verticalAlign": "center",
+                      "fontWeight": "bold"
+                    },
+                    "telemetryKey": "media.now",
+                    "height": 88,
+                    "marquee": true
+                  },
+                  {
+                    "id": "med_artist",
+                    "kind": "text",
+                    "title": "{media.sub}",
+                    "style": {
+                      "transparent": true,
+                      "textColor": "#FF9CA3AF",
+                      "titleSizePx": 24,
+                      "textAlign": "left",
+                      "verticalAlign": "center",
+                      "fontWeight": "normal"
+                    },
+                    "telemetryKey": "media.sub",
+                    "height": 34
+                  }
+                ]
+              },
+              {
+                "id": "med_art",
+                "kind": "image",
+                "telemetryKey": "bt.art",
+                "width": 122,
+                "height": 122,
+                "scaleType": "cover",
+                "verticalAlign": "center",
+                "style": {
+                  "transparent": true,
+                  "cornerRadiusPx": 16
+                }
+              }
+            ]
+          },
+          {
+            "id": "med_eq",
+            "kind": "image",
+            "liveEq": {
+              "lowColor": "@{accent}",
+              "highColor": "@{accent2}"
+            },
+            "width": 512,
+            "height": 70,
+            "scaleType": "fit",
+            "style": {
+              "transparent": true,
+              "bgAnimFps": 12
+            }
+          },
+          {
+            "id": "med_sp",
+            "kind": "spacer",
+            "flexWeight": 1
+          },
+          {
+            "id": "med_prog",
+            "type": "panel",
+            "layout": "flex_col",
+            "height": 38,
+            "gapPx": 4,
+            "style": {
+              "transparent": true
+            },
+            "children": [
+              {
+                "id": "med_bar",
+                "kind": "progress_bar",
+                "telemetryKey": "media.progress",
+                "height": 8,
+                "minValue": 0,
+                "maxValue": 1000,
+                "orientation": "horizontal",
+                "style": {
+                  "bgColor": "#33FFFFFF",
+                  "accentColor": "@{accent}",
+                  "bgEndColor": "@{accent}",
+                  "cornerRadiusPx": 4
+                }
+              },
+              {
+                "id": "med_time",
+                "kind": "text",
+                "title": "{media.time}",
+                "style": {
+                  "transparent": true,
+                  "textColor": "#FF9CA3AF",
+                  "titleSizePx": 18,
+                  "textAlign": "right",
+                  "verticalAlign": "center",
+                  "fontWeight": "normal",
+                  "fontFamily": "sans-serif-condensed"
+                },
+                "telemetryKey": "media.time",
+                "height": 26
+              }
+            ]
+          },
+          {
+            "id": "med_ctrl",
+            "type": "panel",
+            "layout": "flex_row",
+            "height": 78,
+            "gapPx": 12,
+            "style": {
+              "transparent": true
+            },
+            "children": [
+              {
+                "id": "m_prev",
+                "kind": "action_pill",
+                "title": "",
+                "icon": "icons/{palette}/prev.svg",
+                "flexWeight": 1,
+                "style": {
+                  "bgColor": "@{cardSolid}",
+                  "bgEndColor": "@{cardSolidEnd}",
+                  "gradientAngle": 315,
+                  "borderColor": "@{border}",
+                  "borderWidthPx": 1,
+                  "cornerRadiusPx": 20,
+                  "pressedColor": "@{pressed}",
+                  "textColor": "@{text}",
+                  "iconSizePx": 40,
+                  "titleSizePx": 1,
+                  "paddingPx": [
+                    10,
+                    6,
+                    0,
+                    6
+                  ]
+                },
+                "animation": {
+                  "pressScale": 0.92
+                },
+                "action": {
+                  "type": "car_cmd",
+                  "cmd": "media_prev"
+                }
+              },
+              {
+                "id": "m_center",
+                "kind": "action_pill",
+                "title": "",
+                "icon": "icons/{palette}/playpause.svg",
+                "flexWeight": 1,
+                "style": {
+                  "bgColor": "@{cardSolid}",
+                  "bgEndColor": "@{cardSolidEnd}",
+                  "gradientAngle": 315,
+                  "borderColor": "@{border}",
+                  "borderWidthPx": 1,
+                  "cornerRadiusPx": 20,
+                  "pressedColor": "@{pressed}",
+                  "textColor": "@{text}",
+                  "iconSizePx": 40,
+                  "titleSizePx": 1,
+                  "paddingPx": [
+                    10,
+                    6,
+                    0,
+                    6
+                  ]
+                },
+                "animation": {
+                  "pressScale": 0.92
+                },
+                "action": {
+                  "type": "car_cmd",
+                  "cmd": "media_center"
+                }
+              },
+              {
+                "id": "m_next",
+                "kind": "action_pill",
+                "title": "",
+                "icon": "icons/{palette}/next.svg",
+                "flexWeight": 1,
+                "style": {
+                  "bgColor": "@{cardSolid}",
+                  "bgEndColor": "@{cardSolidEnd}",
+                  "gradientAngle": 315,
+                  "borderColor": "@{border}",
+                  "borderWidthPx": 1,
+                  "cornerRadiusPx": 20,
+                  "pressedColor": "@{pressed}",
+                  "textColor": "@{text}",
+                  "iconSizePx": 40,
+                  "titleSizePx": 1,
+                  "paddingPx": [
+                    10,
+                    6,
+                    0,
+                    6
+                  ]
+                },
+                "animation": {
+                  "pressScale": 0.92
+                },
+                "action": {
+                  "type": "car_cmd",
+                  "cmd": "media_next"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "speed_box",
+        "type": "panel",
+        "layout": "flex_col",
+        "bounds": [
+          636,
+          70,
+          568,
+          340
+        ],
+        "horizontalAlign": "center",
+        "style": {
+          "transparent": true
+        },
+        "children": [
+          {
+            "id": "speed_ring",
+            "kind": "soc_ring",
+            "telemetryKey": "speed",
+            "minValue": 0,
+            "maxValue": 200,
+            "height": 340,
+            "width": 568,
+            "horizontalAlign": "center",
+            "style": {
+              "transparent": true,
+              "iconSizePx": 330,
+              "accentColor": "@{accent}",
+              "bgColor": "#33FFFFFF",
+              "textColor": "@{text}",
+              "titleSizePx": 52,
+              "fontFamily": "sans-serif-condensed",
+              "fontWeight": "bold",
+              "textAlign": "center"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hev_card",
+        "type": "panel",
+        "layout": "flex_col",
+        "bounds": [
+          636,
+          418,
+          568,
+          170
+        ],
+        "gapPx": 10,
+        "paddingPx": [
+          24,
+          16,
+          24,
+          16
+        ],
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 2,
+          "cornerRadiusPx": 22,
+          "pressedColor": "@{pressed}",
+          "paddingPx": [
+            24,
+            16,
+            24,
+            16
+          ]
+        },
+        "children": [
+          {
+            "id": "hev_row",
+            "type": "panel",
+            "layout": "flex_row",
+            "height": 52,
+            "gapPx": 12,
+            "style": {
+              "transparent": true
+            },
+            "children": [
+              {
+                "id": "hev_ic",
+                "kind": "icon",
+                "icon": "icons/{palette}/hybrid.svg",
+                "width": 44,
+                "height": 44,
+                "scaleType": "fit",
+                "style": {
+                  "transparent": true,
+                  "iconSizePx": 40
+                }
+              },
+              {
+                "id": "hev_mode",
+                "kind": "text",
+                "title": "{hev.mode_text}",
+                "style": {
+                  "transparent": true,
+                  "textColor": "@{text}",
+                  "titleSizePx": 34,
+                  "textAlign": "left",
+                  "verticalAlign": "center",
+                  "fontWeight": "bold"
+                },
+                "telemetryKey": "hev.mode_text",
+                "flexWeight": 1
+              }
+            ]
+          },
+          {
+            "id": "hev_bar",
+            "kind": "progress_bar",
+            "telemetryKey": "hev.battery_level",
+            "height": 16,
+            "minValue": 0,
+            "maxValue": 8,
+            "orientation": "horizontal",
+            "style": {
+              "bgColor": "#33FFFFFF",
+              "accentColor": "@{accent}",
+              "bgEndColor": "@{accent2}",
+              "cornerRadiusPx": 8
+            }
+          },
+          {
+            "id": "hev_info",
+            "kind": "text",
+            "title": "배터리 {hev.battery_level}/8칸 · 주행 연비 {hev.drive_fuel} km/L",
+            "style": {
+              "transparent": true,
+              "textColor": "#FF9CA3AF",
+              "titleSizePx": 21,
+              "textAlign": "left",
+              "verticalAlign": "center",
+              "fontWeight": "normal"
+            },
+            "telemetryKey": "hev.drive_fuel",
+            "height": 34
+          }
+        ]
+      },
+      {
+        "id": "lang_btn",
+        "kind": "action_pill",
+        "title": "언어 · 한글",
+        "icon": "icons/{palette}/language.svg",
+        "bounds": [
+          1436,
+          22,
+          164,
+          60
+        ],
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 1,
+          "cornerRadiusPx": 999,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "iconSizePx": 26,
+          "titleSizePx": 20
+        },
+        "animation": {
+          "pressScale": 0.94
+        },
+        "action": {
+          "type": "toggle_language_hold"
+        }
+      },
+      {
+        "id": "palette_btn",
+        "kind": "action_pill",
+        "title": "색상 · {palette_name}",
+        "icon": "icons/{palette}/palette.svg",
+        "bounds": [
+          1612,
+          22,
+          260,
+          60
+        ],
+        "style": {
+          "bgColor": "@{card}",
+          "bgEndColor": "@{cardEnd}",
+          "gradientAngle": 315,
+          "borderColor": "@{border}",
+          "borderWidthPx": 1,
+          "cornerRadiusPx": 999,
+          "pressedColor": "@{pressed}",
+          "textColor": "@{text}",
+          "iconSizePx": 28,
+          "titleSizePx": 20
+        },
+        "animation": {
+          "pressScale": 0.94
+        },
+        "action": {
+          "type": "cycle_palette"
+        }
+      },
+      {
+        "id": "controls",
+        "type": "panel",
+        "layout": "grid",
+        "bounds": [
+          1220,
+          96,
+          652,
+          478
+        ],
+        "columns": 3,
+        "rows": 2,
+        "gapPx": 16,
+        "style": {
+          "transparent": true
+        },
+        "children": [
+          "@@slot:s1@@",
+          "@@slot:s2@@",
+          "@@slot:s3@@",
+          "@@slot:s4@@",
+          "@@slot:s5@@",
+          "@@slot:s6@@"
+        ]
+      },
+      {
+        "id": "dock",
+        "type": "panel",
+        "layout": "flex_row",
+        "bounds": [
+          48,
+          604,
+          1824,
+          88
+        ],
+        "gapPx": 16,
+        "style": {
+          "transparent": true
+        },
+        "children": [
+          {
+            "id": "p_proj",
+            "kind": "action_pill",
+            "title": "폰 프로젝션",
+            "icon": "icons/{palette}/projection.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "launch_projection"
+            }
+          },
+          {
+            "id": "p_hev",
+            "kind": "action_pill",
+            "title": "하이브리드",
+            "icon": "icons/{palette}/hybrid.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "preset",
+              "cmd": "hev_ign"
+            }
+          },
+          {
+            "id": "p_navi",
+            "kind": "action_pill",
+            "title": "내비게이션",
+            "icon": "icons/{palette}/navi.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "preset",
+              "cmd": "navi"
+            }
+          },
+          {
+            "id": "p_setup",
+            "kind": "action_pill",
+            "title": "차량 설정",
+            "icon": "icons/{palette}/settings.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "preset",
+              "cmd": "vehicle_settings"
+            }
+          },
+          {
+            "id": "p_stock",
+            "kind": "action_pill",
+            "title": "기본 홈",
+            "icon": "icons/{palette}/stock.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "launch_stock"
+            }
+          },
+          {
+            "id": "p_home_setup",
+            "kind": "action_pill",
+            "title": "홈 설정",
+            "icon": "icons/{palette}/store.svg",
+            "flexWeight": 1,
+            "style": {
+              "bgColor": "@{card}",
+              "bgEndColor": "@{cardEnd}",
+              "gradientAngle": 315,
+              "borderColor": "@{border}",
+              "borderWidthPx": 1,
+              "cornerRadiusPx": 999,
+              "pressedColor": "@{pressed}",
+              "textColor": "@{text}",
+              "iconSizePx": 30,
+              "titleSizePx": 21
+            },
+            "animation": {
+              "pressScale": 0.95
+            },
+            "action": {
+              "type": "home_chooser"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

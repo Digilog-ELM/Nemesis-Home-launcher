@@ -7,7 +7,7 @@ import java.io.InputStreamReader;
  * Drive mode from the head unit's SystemService, which logs every SYS_DRIVE_MODE_DATA
  * (0x8140) frame: "SYS_DRIVE_MODE_DATA_M_RESP: 0x0f 0x01 0xNN ...". Byte 2 is the mode for
  * ~100 ms after the knob turns, then 0x00, so the frames are followed live from logcat
- * instead of polled. Seen on a Sorento MQ4 HEV (2026-11-28): 02 ECO, 03 SPORT, 05 SMART.
+ * instead of polled. Seen on a Sorento HEV (2026-11-28): 02 ECO, 03 SPORT, 05 SMART.
  * Read-only.
  */
 final class DriveModeTail {

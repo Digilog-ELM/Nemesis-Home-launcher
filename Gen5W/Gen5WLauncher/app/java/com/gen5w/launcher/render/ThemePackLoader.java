@@ -17,7 +17,17 @@ import java.io.InputStream;
  */
 public final class ThemePackLoader {
     public static final String PACK_PREF_SOURCE = "theme_pack_source"; // auto | default | usb
-    private static final String DEFAULT_LAYOUT_ASSET = "packs/default/layout.json";
+    /*
+     * Which home screen is built into this APK, and whether other screens may be used.
+     * To ship a screen for another vehicle: put it in app/assets/packs/<folder>/ and change
+     * BUILT_IN_DIR. To allow installing other screens (theme packs) again: BUILT_IN_ONLY = false;
+     * the theme manager, store and USB import code is all still here for that.
+     */
+    /** Folder under app/assets of the built-in screen (Kia Sorento Hybrid). */
+    public static final String BUILT_IN_DIR = "packs/home";
+    public static final String DEFAULT_LAYOUT_ASSET = BUILT_IN_DIR + "/layout.json";
+    /** true: always show the built-in screen; installed and USB packs are ignored. */
+    public static final boolean BUILT_IN_ONLY = true;
     private static final String[] USB_PREVIEW_DIRS = {
             "/storage/usb0/Gen5WLauncher/pack",
             "/storage/usb1/Gen5WLauncher/pack",
@@ -27,6 +37,9 @@ public final class ThemePackLoader {
     private ThemePackLoader() {}
 
     public static ThemePack load(Context context, String sourceMode) {
+        if (BUILT_IN_ONLY) {
+            sourceMode = "default";
+        }
         if ("usb".equals(sourceMode)) {
             ThemePack usbPack = tryLoadUsbPreview(context);
             if (usbPack != null) {
@@ -44,7 +57,7 @@ public final class ThemePackLoader {
         }
         try {
             String json = readStreamText(context.getAssets().open(DEFAULT_LAYOUT_ASSET));
-            return ThemePack.fromJson(json, "bundled:default", "");
+            return ThemePack.fromJson(json, ThemePackManager.BUNDLED_ID, "");
         } catch (Throwable t) {
             return buildEmergencyPack();
         }

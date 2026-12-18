@@ -9,9 +9,9 @@ import android.view.View;
 import com.gen5w.launcher.ipc.LiveAudioAnalyzer;
 
 /**
- * Bars that follow the real audio spectrum (LiveAudioAnalyzer). When the music stops the
- * bars sink to the floor and stay there, dimmed. Only for sources it cannot capture (radio)
- * or when capture is unavailable does it hide and show the theme's frame animation.
+ * Bars that follow the real audio levels (LiveAudioAnalyzer). Always shown: when there is nothing
+ * to show (stopped, radio, no capture) the bars sink to the floor and stay there, dimmed.
+ * The theme's frame animation under it stays hidden (no made-up EQ).
  */
 public final class LiveEqView extends View implements LiveAudioAnalyzer.Listener {
     private final int lowColor;
@@ -30,7 +30,7 @@ public final class LiveEqView extends View implements LiveAudioAnalyzer.Listener
         this.lowColor = lowColor;
         this.highColor = highColor;
         this.fallback = fallback;
-        setVisibility(INVISIBLE);
+        if (fallback != null) fallback.setVisibility(INVISIBLE);
         java.util.Arrays.fill(levels, FLOOR);
     }
 
@@ -45,9 +45,6 @@ public final class LiveEqView extends View implements LiveAudioAnalyzer.Listener
     public void onState(int next) {
         if (next == state) return;
         state = next;
-        boolean own = next != LiveAudioAnalyzer.STATE_FALLBACK;
-        setVisibility(own ? VISIBLE : INVISIBLE);
-        if (fallback != null) fallback.setVisibility(own ? INVISIBLE : VISIBLE);
         invalidate(); // IDLE: onDraw lets the bars sink
     }
 

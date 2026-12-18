@@ -192,7 +192,9 @@ final class SwitcherOverlayDialog extends FrameLayout {
         LinearLayout rightCol = makeCard(context);
         rightCol.setOrientation(LinearLayout.VERTICAL);
 
-        addHeading(context, rightCol, "ThemePack v1 Engine (Windows App Target)");
+        addHeading(context, rightCol, com.gen5w.launcher.render.ThemePackLoader.BUILT_IN_ONLY
+                ? "Built-in Home-Launcher screen"
+                : "ThemePack v1 Engine (Windows App Target)");
         packDetail = addMono(context, rightCol, "");
 
         TextView packBtn = makeBtn(context, "Open Theme Store & Packs", 0xFF065F46, 0xFF10B981);
@@ -210,6 +212,10 @@ final class SwitcherOverlayDialog extends FrameLayout {
         pbp.topMargin = 10;
         pbp.bottomMargin = 14;
         rightCol.addView(packBtn, pbp);
+        // Sorento-only build: the theme store/packs button is only hidden, not removed
+        if (com.gen5w.launcher.render.ThemePackLoader.BUILT_IN_ONLY) {
+            packBtn.setVisibility(View.GONE);
+        }
 
         addHeading(context, rightCol, "Live HMG-API Vehicle Telemetry");
         telemetryDetail = addMono(context, rightCol, "Waiting for telemetry...");

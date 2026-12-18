@@ -12,8 +12,6 @@ import android.view.KeyEvent;
 
 import com.gen5w.launcher.ipc.TemperatureNormalizer;
 
-import hmgapi.client.HmgApi;
-
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -112,7 +110,7 @@ final class DirectCarServiceBridge {
     private volatile boolean lastRearAutoState = false;
     private volatile Integer cachedHevEvRdyFlag = null;
 
-    // MQ4 HEV hybrid status (IHEVService.getHEVStatus). Read at most once per second;
+    // Sorento HEV hybrid status (IHEVService.getHEVStatus). Read at most once per second;
     // the OEM HEVService logs every call, so the 500 ms extended loop reuses the last values.
     private static final long HEV_STATUS_POLL_MS = 1000L;
     private long lastHevStatusPollMs = 0L;
@@ -182,6 +180,35 @@ final class DirectCarServiceBridge {
     private volatile int bcmWdwRl = -1;
     private volatile int bcmWdwRr = -1;
 
+    private volatile DriveFuelTracker driveFuelTracker;
+
+    void initDriveFuel(java.io.File dataDir) {
+        driveFuelTracker = new DriveFuelTracker(dataDir);
+    }
+
+    void flushDriveFuel() {
+        DriveFuelTracker t = driveFuelTracker;
+        if (t != null) t.flush();
+    }
+
+    /** Keeps the drive fuel distance counting while no screen is asking for vehicle data. */
+    void pollDriveFuelBackground() {
+        DriveFuelTracker t = driveFuelTracker;
+        if (t == null) return;
+        long elapsed = SystemClock.elapsedRealtime();
+        long wall = System.currentTimeMillis();
+        Float spd = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getCarSpeed", (byte) 0, true);
+        Integer evReady = pollHevEvReady();
+        t.onIgnitionAndSpeed(evReady != null && evReady == 1, validSpeed(spd), elapsed, wall);
+        Integer slot = readHevFlag("TERM_AVG_FCI_INDEX", 3);
+        Integer term = readHevFlag("TERM_AVG_FCI", 4);
+        if (slot != null && term != null) t.onHevSegmentSample(slot, term, wall);
+    }
+
+    private static float validSpeed(Float spd) {
+        return spd == null || Float.isNaN(spd) || spd < 0f || spd >= 400f ? Float.NaN : spd;
+    }
+
     void pollFast(Map<String, String> out) {
         // HSCAN: Speed, Moving, Steering Angle (navi_getSasAngleVal), Accel & Brake
         Float spd = callFloatArgByte(SVC_HSCAN, IFACE_HSCAN, "getCarSpeed", (byte) 0, true);
@@ -213,6 +240,11 @@ final class DirectCarServiceBridge {
         if (brake != null && !Float.isNaN(brake) && brake >= 0f && brake <= 10000f) {
             out.put("brake.pressure", formatCompactFloat(brake));
         }
+        // Engine RPM: only while the home screen's center gauge shows RPM (files/rpm.want is fresh)
+        if (rpmWanted()) {
+            Float rpm = readRpm();
+            out.put("engine.rpm", rpm == null ? "-1" : String.valueOf(Math.round(rpm)));
+        }
 
         // System: Gear P & HEV EV_RDY (100ms ignition readiness)
         Integer gearP = callIntNoArg(SVC_SYSTEM, IFACE_SYSTEM, "getGearPStatus", false);
@@ -222,6 +254,11 @@ final class DirectCarServiceBridge {
         Integer evReady = pollHevEvReady();
         if (evReady != null && evReady >= 0 && evReady != 0xFFFF) {
             out.put("hv.ready", String.valueOf(evReady));
+        }
+        DriveFuelTracker fuel = driveFuelTracker;
+        if (fuel != null) {
+            fuel.onIgnitionAndSpeed(evReady != null && evReady == 1, validSpeed(spd),
+                    SystemClock.elapsedRealtime(), System.currentTimeMillis());
         }
 
         // Audio: Volume & Mute
@@ -318,14 +355,30 @@ final class DirectCarServiceBridge {
             out.put("guide_lines", guide == 2 ? "1" : "0");
         }
 
+        // Fuel (read only): level %, distance to empty, low-fuel warning, average economy.
+        // getFuelDispLvl() is not used: it returns cluster bars (13 at 66 %), not a percentage.
+        Integer fuelPct = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getFuelLevel", true);
+        if (fuelPct != null && fuelPct >= 0 && fuelPct <= 100) {
+            out.put("fuel.level", String.valueOf(fuelPct));
+        }
+        Integer dte = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getDistanceEmptyInfo", true);
+        if (dte != null && dte >= 1 && dte <= 1999) {
+            out.put("fuel.dte", String.valueOf(dte));
+        }
+        Integer lowFuel = callIntNoArg(SVC_HSCAN, IFACE_HSCAN, "getLowFuelWarn", true);
+        if (lowFuel != null && (lowFuel == 0 || lowFuel == 1)) {
+            out.put("fuel.low", String.valueOf(lowFuel));
+        }
+        Float avgFuel = callNumericNoArgAsFloat(SVC_HSCAN, IFACE_HSCAN, "getAvgFuel", true);
+        if (avgFuel != null && !Float.isNaN(avgFuel) && avgFuel >= 0.1f && avgFuel <= 99.9f) {
+            out.put("fuel.avg", String.format(Locale.US, "%.1f", avgFuel));
+        }
+
         // DATC: Climate state & ambient temperature
         pollDatcClimate(out);
 
         // HEV: energy-flow mode, battery bar level, EV usage, average fuel economy
         pollHevHybridStatus(out);
-
-        // NEMESIS "Engine Sound" package (com.nemesis.enginesound), if installed
-        pollEngineSound(out);
 
         // Drive mode (ECO / SPORT / SMART) followed from SystemService's frame log
         DriveModeTail.ensureStarted();
@@ -335,6 +388,14 @@ final class DirectCarServiceBridge {
             String dmName = DriveModeTail.name(dm);
             if (dmName != null) out.put("drive.mode", dmName);
         }
+
+        // Bluetooth cover art copy (bt.art) and closing the stock right-side media popup
+        MediaLogTail.ensureStarted();
+        String art = MediaLogTail.currentArt();
+        if (art != null) out.put("bt.art", art);
+        out.put("bt.popups_closed", String.valueOf(MediaLogTail.popupsClosed()));
+        String aa = MediaLogTail.aaState();
+        if (aa != null) out.put("phone.aa", aa);
 
         // BCM & USM: Doors, Locks, Trunk/Hatch, Hood, Seats, Windows, Sunroof, Conditioning indicator, EPB
         pollBodyAndSeats(out);
@@ -1031,45 +1092,6 @@ final class DirectCarServiceBridge {
             return setSeatClimate(seat, true, next, twoStep);
         }
 
-        // --- NEMESIS Engine Sound package: stop its service cleanly, then keep it stopped
-        // (force-stopped apps get no ACC/boot broadcasts) until switched on again. ---
-        if ("engine_sound_toggle".equals(cmd)) {
-            if (!new File(ES_DATA_DIR).isDirectory()) {
-                return new CommandReply(false, "Engine Sound is not installed");
-            }
-            boolean switchOn = engineSoundSwitchOn();
-            final boolean turnOff = switchOn && isEngineSoundRunning();
-            if (!turnOff && !switchOn) {
-                return new CommandReply(false, "Turn Engine Sound on once in its own app");
-            }
-            // am takes about a second per call here, longer than the app waits for a reply:
-            // answer now, do the work in the background, show the expected state meanwhile.
-            esState = turnOff ? "0" : "1";
-            esHoldUntil = SystemClock.elapsedRealtime() + 6000L;
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    String r;
-                    if (turnOff) {
-                        r = "stopservice:" + runQuiet(AM, "stopservice", "-n", ES_PKG + "/.service.EngineSoundService");
-                        try {
-                            Thread.sleep(500L);
-                        } catch (InterruptedException ignored) {
-                        }
-                        r += " force-stop:" + runQuiet(AM, "force-stop", ES_PKG);
-                    } else {
-                        // FLAG_INCLUDE_STOPPED_PACKAGES (0x20): reaches it after our force-stop
-                        r = "broadcast:" + runQuiet(AM, "broadcast", "-a", ES_PKG + ".START",
-                                "-n", ES_PKG + "/.service.BootReceiver", "-f", "32");
-                    }
-                    System.out.println("[EngineSound] " + (turnOff ? "off" : "on") + " " + r
-                            + " running=" + isEngineSoundRunning());
-                    esCheckedAt = 0L;
-                }
-            }, "engine-sound-toggle").start();
-            return new CommandReply(true, turnOff ? "Engine sound off" : "Engine sound on");
-        }
-
         // --- Media transport: the same HKMC keys the steering-wheel SEEK buttons send, so the
         // active AV app decides (music: previous/next track, radio: previous/next channel). ---
         if ("media_next".equals(cmd) || "media_prev".equals(cmd) || "media_play_pause".equals(cmd)) {
@@ -1107,20 +1129,10 @@ final class DirectCarServiceBridge {
             boolean active = "1".equals(snap.get("hv.conditioning_active"))
                     || "active".equalsIgnoreCase(snap.get("conditioning.state"))
                     || "waiting".equalsIgnoreCase(snap.get("conditioning.state"));
-            String hmgArg = active ? "stop" : "start";
-            try {
-                String reply = HmgApi.connect().timeout(1200).command("conditioning", hmgArg);
-                return new CommandReply(true, reply);
-            } catch (Throwable hmgErr) {
-                String errMsg = hmgErr.getMessage();
-                if (errMsg != null && errMsg.trim().toLowerCase(Locale.US).startsWith("refused:")) {
-                    return new CommandReply(false, errMsg.trim());
-                }
-                if (tryLaunchpadService(active)) {
-                    return new CommandReply(true, active ? "Preconditioning stop sent to Launchpad" : "Preconditioning start sent to Launchpad");
-                }
-                return new CommandReply(false, String.valueOf(errMsg));
+            if (tryLaunchpadService(active)) {
+                return new CommandReply(true, active ? "Preconditioning stop sent" : "Preconditioning start sent");
             }
+            return new CommandReply(false, "Preconditioning service unavailable");
         }
         if ("charge_door_open".equals(cmd) || "charge_door_close".equals(cmd) || "charge_door_toggle".equals(cmd)) {
             boolean currentlyOpen = "1".equals(snap.get("charge_door.open")) || bcmCdmState == 1;
@@ -1129,24 +1141,14 @@ final class DirectCarServiceBridge {
             if ("0".equals(snap.get("gear.park"))) {
                 return new CommandReply(false, "Refused: Car must be in PARK");
             }
-            try {
-                String reply = HmgApi.connect().timeout(1200).command("charge_door", open ? "open" : "close");
-                bcmCdmState = open ? 1 : 2;
-                return new CommandReply(true, reply);
-            } catch (Throwable hmgErr) {
-                String errMsg = hmgErr.getMessage();
-                if (errMsg != null && errMsg.trim().toLowerCase(Locale.US).startsWith("refused:")) {
-                    return new CommandReply(false, errMsg.trim());
-                }
-                boolean ok = callBoolWrite1(SVC_BCM, IFACE_BCM, "requestChargeLockDoor", !open);
-                if (ok) bcmCdmState = open ? 1 : 2;
-                return new CommandReply(ok, ok ? ("Charge door " + (open ? "open requested" : "close requested")) : String.valueOf(errMsg));
-            }
+            boolean ok = callBoolWrite1(SVC_BCM, IFACE_BCM, "requestChargeLockDoor", !open);
+            if (ok) bcmCdmState = open ? 1 : 2;
+            return new CommandReply(ok, ok ? ("Charge door " + (open ? "open requested" : "close requested")) : "BCM charge door unavailable");
         }
         return new CommandReply(false, "Unknown car command: " + cmd);
     }
 
-    // android.view.KeyEvent.KEYCODE_SEEK_UP / KEYCODE_SEEK_DOWN in the HKMC Gen5W framework (MQ4 KOR V039).
+    // android.view.KeyEvent.KEYCODE_SEEK_UP / KEYCODE_SEEK_DOWN in the HKMC Gen5W framework (Sorento HEV KOR V039).
     private static final int KEYCODE_HKMC_SEEK_UP = 225;
     private static final int KEYCODE_HKMC_SEEK_DOWN = 226;
 
@@ -1349,16 +1351,7 @@ final class DirectCarServiceBridge {
      * caller may safely fall back to direct Binder calls.
      */
     private CommandReply tryHmgCommandChecked(String name, String... args) {
-        try {
-            String res = HmgApi.connect().timeout(1200).command(name, args);
-            return new CommandReply(true, res);
-        } catch (Throwable err) {
-            String msg = err.getMessage();
-            if (msg != null && msg.trim().toLowerCase(Locale.US).startsWith("refused:")) {
-                return new CommandReply(false, msg.trim());
-            }
-            return null;
-        }
+        return null;
     }
 
     private boolean tryLaunchpadService(boolean stop) {
@@ -1630,106 +1623,26 @@ final class DirectCarServiceBridge {
 
     /**
      * Hybrid (HEV) values used by the stock energy-flow screen. Field-tested on a
-     * Kia Sorento MQ4 HEV (KOR), where DISPLAY_SOC returns 255 (not available):
+     * Kia Sorento HEV (KOR), where DISPLAY_SOC returns 255 (not available):
      *   hev.mode          HEV_SYSTEM_MODE (6): energy-flow state (raw number, e.g. 1, 2, 5, 6, 8, 9, 10)
      *   hev.mode_name     idle / ev / hybrid / engine / charging / engine_brake (from hev.mode)
      *   hev.mode_text     Korean label of hev.mode, same wording as the stock energy-flow screen
      *   hev.battery_level CHARGE_STATE (7): HV battery bar level shown by the stock split screen
      *   hev.ev_usage      ELECTRIC_MOTOR_USAGE (5)
-     *   hev.avg_fuel      AVG_FCI (2) / 10, e.g. "8.2" (km/L or the cluster's fuel unit)
+     *   hev.avg_fuel      AVG_FCI (2) / 10, e.g. "8.2" (km/L or the cluster's fuel unit), since refuelling
+ *   hev.trip_fuel     TERM_AVG_FCI (4) / 10: this drive's average fuel economy
      * 0xFF / 0xFFFF / negative readings mean "not available" and are skipped.
      */
-    // Index = HEV_SYSTEM_MODE value. Copied from HKMC_TAppHEV res/values/arrays
-    // array_energy_flow_mode (MQ4 HEV KOR V039): 0,1 idle; 2 EV; 3 hybrid; 4 engine;
-    // 5,6,8..11 charging; 7 engine braking.
+    // Index = HEV_SYSTEM_MODE value mapped to the 5 confirmed HEV states:
+    // 0,1 idle; 2 ev; 3 hybrid; 4,7 engine; 5,6,8..11 regen (charging).
     private static final String[] HEV_MODE_NAMES = {
-            "idle", "idle", "ev", "hybrid", "engine", "charging",
-            "charging", "engine_brake", "charging", "charging", "charging", "charging"
+            "idle", "idle", "ev", "hybrid", "engine", "regen",
+            "regen", "engine", "regen", "regen", "regen", "regen"
     };
     private static final String[] HEV_MODE_TEXT_KO = {
-            "\ub300\uae30 \ubaa8\ub4dc", "\ub300\uae30 \ubaa8\ub4dc", "\uc804\uae30 \ubaa8\ud130 \uc8fc\ud589", "\ud558\uc774\ube0c\ub9ac\ub4dc \uc8fc\ud589", "\uc5d4\uc9c4 \uc8fc\ud589", "\ucda9\uc804 \uc911",
-            "\ucda9\uc804 \uc911", "\uc5d4\uc9c4 \ube0c\ub808\uc774\ud06c", "\ucda9\uc804 \uc911", "\ucda9\uc804 \uc911", "\ucda9\uc804 \uc911", "\ucda9\uc804 \uc911"
+            "\ub300\uae30 (READY)", "\ub300\uae30 (READY)", "EV \uc8fc\ud589 \uc911", "\ud558\uc774\ube0c\ub9ac\ub4dc \uc8fc\ud589 \uc911", "\uc5d4\uc9c4 \uc8fc\ud589 \uc911", "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)",
+            "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)", "\uc5d4\uc9c4 \uc8fc\ud589 \uc911", "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)", "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)", "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)", "\ucda9\uc804 \uc911 (\ud68c\uc0dd \uc81c\ub3d9)"
     };
-
-    private static final String ES_PKG = "com.nemesis.enginesound";
-    private static final String ES_DATA_DIR = "/data/data/" + ES_PKG;
-    private static final String ES_PREFS = ES_DATA_DIR + "/shared_prefs/engine_sound.xml";
-    private static final String AM = "/system/bin/am";
-    private volatile long esCheckedAt = 0L;
-    private volatile long esHoldUntil = 0L;
-    private volatile String esState = null;
-
-    /** engine_sound.on: 1 = its service runs and its own switch is on, 0 = off; absent = not installed. */
-    private void pollEngineSound(Map<String, String> out) {
-        long now = SystemClock.elapsedRealtime();
-        if (now >= esHoldUntil && (esCheckedAt == 0L || now - esCheckedAt > 3000L)) {
-            esCheckedAt = now;
-            if (!new File(ES_DATA_DIR).isDirectory()) {
-                esState = null;
-            } else {
-                boolean running = isEngineSoundRunning();
-                esState = running && engineSoundSwitchOn() ? "1" : "0";
-            }
-        }
-        if (esState != null) {
-            out.put("engine_sound.on", esState);
-        }
-    }
-
-    private static boolean isEngineSoundRunning() {
-        File[] procs = new File("/proc").listFiles();
-        if (procs == null) return false;
-        byte[] buf = new byte[64];
-        for (File d : procs) {
-            String n = d.getName();
-            if (n.isEmpty() || n.charAt(0) < '0' || n.charAt(0) > '9') continue;
-            java.io.FileInputStream in = null;
-            try {
-                in = new java.io.FileInputStream(new File(d, "cmdline"));
-                int len = in.read(buf);
-                if (len > 0 && new String(buf, 0, len, "UTF-8").startsWith(ES_PKG)) return true;
-            } catch (Throwable ignored) {
-            } finally {
-                if (in != null) {
-                    try {
-                        in.close();
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    /** The app's own Enabled switch, read from its preferences file (read-only). */
-    private static boolean engineSoundSwitchOn() {
-        java.io.FileInputStream in = null;
-        try {
-            in = new java.io.FileInputStream(ES_PREFS);
-            byte[] b = new byte[4096];
-            int len = in.read(b);
-            String xml = len > 0 ? new String(b, 0, len, "UTF-8") : "";
-            return xml.contains("name=\"enabled\" value=\"true\"");
-        } catch (Throwable t) {
-            return false; // no preferences yet: the app's default is off
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    private static boolean runQuiet(String... cmd) {
-        try {
-            Process p = Runtime.getRuntime().exec(cmd);
-            return p.waitFor() == 0;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
 
     private void pollHevHybridStatus(Map<String, String> out) {
         long now = SystemClock.elapsedRealtime();
@@ -1758,6 +1671,18 @@ final class DirectCarServiceBridge {
         Integer avg = readHevFlag("AVG_FCI", 2);
         if (avg != null && avg > 0 && avg < 1000) {
             fresh.put("hev.avg_fuel", String.format(Locale.US, "%.1f", avg / 10f));
+        }
+        // TERM_AVG_FCI: the last ~2.5-minute segment's economy (1023 = no value yet);
+        // hev.drive_fuel: this drive's average built from those segments (DriveFuelTracker)
+        Integer slot = readHevFlag("TERM_AVG_FCI_INDEX", 3);
+        Integer term = readHevFlag("TERM_AVG_FCI", 4);
+        if (term != null && term > 0 && term < 1000) {
+            fresh.put("hev.trip_fuel", String.format(Locale.US, "%.1f", term / 10f));
+        }
+        DriveFuelTracker fuel = driveFuelTracker;
+        if (fuel != null) {
+            if (slot != null && term != null) fuel.onHevSegmentSample(slot, term, System.currentTimeMillis());
+            fresh.put("hev.drive_fuel", fuel.getDriveFuelFormatted());
         }
         lastHevStatus.clear();
         lastHevStatus.putAll(fresh);
@@ -1811,6 +1736,81 @@ final class DirectCarServiceBridge {
     }
 
     // ---- Low-level AIDL reflection & Parcel helpers ----
+
+    // ---- engine RPM (same checks as the side launcher's VehicleBridge.readRpm) ----
+    private static final File RPM_WANT = new File("/data/data/com.gen5w.launcher/files/rpm.want");
+    private long rpmWantCheckedMs;
+    private boolean rpmWantCached;
+    private Object rpmService;
+    private Method rpmGetter;
+    private int rpmSignalType = -1;
+    private long rpmRetryAtMs;
+
+    /** The launcher writes its uptime there every second while the gauge shows RPM; checked twice a second. */
+    private boolean rpmWanted() {
+        long now = SystemClock.uptimeMillis();
+        if (now - rpmWantCheckedMs < 500L) return rpmWantCached;
+        rpmWantCheckedMs = now;
+        long want = 0L;
+        try {
+            if (RPM_WANT.isFile() && RPM_WANT.length() < 64) {
+                java.io.FileInputStream in = new java.io.FileInputStream(RPM_WANT);
+                try {
+                    byte[] b = new byte[64];
+                    int n = in.read(b);
+                    if (n > 0) want = Long.parseLong(new String(b, 0, n, "US-ASCII").trim());
+                } finally {
+                    in.close();
+                }
+            }
+        } catch (Throwable ignored) {
+            want = 0L;
+        }
+        rpmWantCached = want > 0L && now - want < 3000L;
+        return rpmWantCached;
+    }
+
+    /**
+     * Engine RPM through tm_hscan_service.setCanSignalValue(CAN_GET_RPM, 0), a read despite its name.
+     * Called only after the descriptor, CAN_GET_RPM == 3 and the float return type are confirmed,
+     * and only ever as (3, 0). After a failure it waits 3 s before trying again.
+     */
+    synchronized Float readRpm() {
+        try {
+            if (rpmGetter == null) {
+                if (SystemClock.elapsedRealtime() < rpmRetryAtMs) return null;
+                connectRpm();
+            }
+            float v = ((Number) rpmGetter.invoke(rpmService, Integer.valueOf(rpmSignalType), Integer.valueOf(0))).floatValue();
+            if (Float.isNaN(v) || v < 0f || v > 12000f) return null;
+            return Float.valueOf(v);
+        } catch (Throwable t) {
+            rpmGetter = null;
+            rpmService = null;
+            rpmSignalType = -1;
+            rpmRetryAtMs = SystemClock.elapsedRealtime() + 3000L;
+            return null;
+        }
+    }
+
+    private void connectRpm() throws Exception {
+        IBinder b = getBinder(SVC_HSCAN);
+        if (b == null) throw new IllegalStateException("no tm_hscan_service");
+        if (!IFACE_HSCAN.equals(b.getInterfaceDescriptor())) {
+            throw new IllegalStateException("hscan descriptor mismatch");
+        }
+        ClassLoader cl = getInterfaceLoader(true);
+        Class<?> typeCls = Class.forName("com.hkmc.telematics.hscan.tm_interface.TM_HSCANAdapter$CAN_SIGNAL_TYPE", true, cl);
+        int t = typeCls.getField("CAN_GET_RPM").getByte(null);
+        if (t != 3) throw new IllegalStateException("CAN_GET_RPM != 3");
+        Object svc = Class.forName(IFACE_HSCAN + "$Stub", true, cl)
+                .getMethod("asInterface", IBinder.class).invoke(null, b);
+        Method m = Class.forName(IFACE_HSCAN, true, cl).getMethod("setCanSignalValue", int.class, int.class);
+        if (m.getReturnType() != float.class) throw new IllegalStateException("unexpected return type");
+        rpmSignalType = t;
+        rpmService = svc;
+        rpmGetter = m;
+    }
 
     private synchronized IBinder getBinder(String svcName) {
         IBinder b = binderCache.get(svcName);

@@ -35,6 +35,8 @@ public final class WidgetSpec extends LayoutNode {
     public boolean showText = false;
     public boolean wrapText = false;
     public int maxLines = 1;
+    /** one line that scrolls right to left when it is wider than the widget */
+    public boolean marquee = false;
     public String scaleType = "fit"; // fit | cover
 
     public static WidgetSpec fromJson(JSONObject obj) {
@@ -86,6 +88,7 @@ public final class WidgetSpec extends LayoutNode {
         w.showText = obj.optBoolean("showText", false);
         w.wrapText = obj.optBoolean("wrapText", false);
         w.maxLines = Math.max(1, obj.optInt("maxLines", w.wrapText ? 4 : 1));
+        w.marquee = obj.optBoolean("marquee", false);
         w.scaleType = obj.optString("scaleType", w.scaleType);
         return w;
     }

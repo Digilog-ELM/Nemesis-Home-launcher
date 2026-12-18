@@ -19,6 +19,7 @@ Gen5W/Gen5WLauncher/build/
 Gen5W/Gen5WLauncher/dist/
 Gen5W/Gen5WLauncher/.build-tools/
 *.zip
+!dist/HomeLauncher-*.zip
 *.jar
 *.dex
 *.class

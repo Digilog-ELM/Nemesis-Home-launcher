@@ -102,6 +102,13 @@ public final class DriveModeStore {
         return null;
     }
 
+    /** Mode read at start / last change, or null if unknown. */
+    public static String current() {
+        synchronized (VALUES) {
+            return VALUES.get("drive.mode");
+        }
+    }
+
     public static void mergeInto(Map<String, String> dst) {
         synchronized (VALUES) {
             dst.putAll(VALUES);

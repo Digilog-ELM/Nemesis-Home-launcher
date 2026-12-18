@@ -2,7 +2,9 @@ package com.gen5w.launcher;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -38,6 +40,7 @@ import com.gen5w.launcher.model.WidgetSpec;
 import com.gen5w.launcher.render.TransformTransition;
 import com.gen5w.launcher.render.AssetResolver;
 import com.gen5w.launcher.render.BackgroundHostView;
+import com.gen5w.launcher.render.CenterClusterGaugeView;
 import com.gen5w.launcher.render.LayoutEngine;
 import com.gen5w.launcher.render.ThemePackLoader;
 import com.gen5w.launcher.render.ThemePackManager;
@@ -74,6 +77,8 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
     private FrameLayout rootFrame;
     /** Last drive mode seen (static: survives the restart a palette change causes). */
     private static String lastDriveMode;
+    /** Set once per process (= per ignition): the first start picks the colour from the drive mode, not the last trip. */
+    private static boolean bootPaletteDone;
     private BackgroundHostView backgroundHost;
     private FrameLayout packLayer;
     private LayoutEngine.Bindings bindings;
@@ -120,12 +125,20 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
             }
         });
         loadPackFromPrefs();
+        if (!bootPaletteDone) {
+            bootPaletteDone = true;
+            String now = DriveModeStore.current(); // null when the car hasn't told us yet
+            if (selectDriveModePalette(now != null ? now : "ECO")) {
+                loadPackFromPrefs();
+            }
+        }
         showSystemBar = resolveEffectiveSystemBar();
         appliedSystemBar = showSystemBar;
         setTheme(showSystemBar ? R.style.LauncherTheme : R.style.LauncherTheme_Fullscreen);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         super.onCreate(savedInstanceState);
+        com.gen5w.launcher.render.AppLang.init(this);
         soundPlayer = new SafeClickSoundPlayer(this);
         soundPlayer.setMode(prefs.getString(PREF_SOUND_MODE, currentPack.tokens.soundMode));
 
@@ -192,6 +205,9 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         MediaInfoStore.requestRefresh(this);
         mainHandler.removeCallbacks(periodicTicker);
         mainHandler.post(periodicTicker);
+        com.gen5w.launcher.ipc.CarPlayFix.ensureBound();
+        com.gen5w.launcher.ipc.CarPlayFix.setActive(true);
+        CenterClusterGaugeView.setPaletteHost(paletteHost);
     }
 
     /** Live equalizer only for music that goes through Android (not the tuner), while it plays. */
@@ -203,6 +219,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
     @Override
     protected void onPause() {
         LiveAudioAnalyzer.setWanted(false);
+        com.gen5w.launcher.ipc.CarPlayFix.setActive(false);
         resumed = false;
         mainHandler.removeCallbacks(periodicTicker);
         syncHomeAnimationsAndOverlayState();
@@ -212,6 +229,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
 
     @Override
     protected void onDestroy() {
+        CenterClusterGaugeView.setPaletteHost(null);
         mainHandler.removeCallbacksAndMessages(null);
         BtAvrcp.release();
         DriveModeStore.stop();
@@ -287,13 +305,22 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         if (bindings != null) {
             bindings.updateTelemetry(snapshot);
         }
+        if (snapshot != null) {
+            com.gen5w.launcher.action.AppLauncher.phoneAa = snapshot.getRaw("phone.aa");
+        }
+        if (shortcutEditor != null && isMoving()) {
+            // started driving while editing: close without changes (editing is for parked only)
+            closeShortcutEditor(false);
+            Toast.makeText(this,
+                    com.gen5w.launcher.render.AppLang.isKorean(this)
+                            ? "주행이 시작되어 숏컷 편집을 닫았어요"
+                            : "Closed shortcut editor while driving",
+                    Toast.LENGTH_SHORT).show();
+        }
         String dm = snapshot == null ? null : snapshot.getRaw("drive.mode");
         if (dm != null && !dm.isEmpty() && !dm.equals(lastDriveMode)) {
-            boolean first = lastDriveMode == null; // first value after start: keep the colour the user has
             lastDriveMode = dm;
-            if (!first) {
-                applyDriveModePalette(dm);
-            }
+            applyDriveModePalette(dm); // also the first value: the colour follows the real mode, not the last trip
         }
         if (switcherDialog != null && switcherDialog.getVisibility() == View.VISIBLE) {
             switcherDialog.update(latestSwitcherStatus, snapshot);
@@ -344,6 +371,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
                 }, out);
         bindings = out[0];
         packLayer.addView(rendered);
+        addSignature(w, h);
 
         if (TransformTransition.hasPending()) {
             packLayer.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
@@ -363,6 +391,36 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
             bindings.updateSwitcher(latestSwitcherStatus);
             syncQuickToggleLabels();
         }
+    }
+
+    /** "Digilog-ELM" with an accent dot at the top-left (reference x 48, y 14..36), above the clock. */
+    private void addSignature(int w, int h) {
+        float sx = w / (float) currentPack.referenceWidth;
+        float sy = h / (float) currentPack.referenceHeight;
+        final int accent = paletteAccent(currentPack.paletteIndex);
+        final float dot = 5f * Math.min(sx, sy);
+        TextView sig = new TextView(this) {
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                p.setColor(accent);
+                c.drawCircle(dot, getHeight() * 0.5f, dot, p);
+                super.onDraw(c);
+            }
+        };
+        sig.setText("Digilog-ELM");
+        sig.setSingleLine(true);
+        sig.setIncludeFontPadding(false);
+        sig.setGravity(Gravity.CENTER_VERTICAL);
+        sig.setTextColor(0x99E8EDF2);
+        sig.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 17f * sy);
+        sig.setTypeface(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD));
+        sig.setPadding(Math.round(dot * 2f + 8f * sx), 0, 0, 0);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(22f * sy));
+        lp.leftMargin = Math.round(48f * sx);
+        lp.topMargin = Math.round(14f * sy);
+        packLayer.addView(sig, lp);
     }
 
     private void syncQuickToggleLabels() {
@@ -390,6 +448,16 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
             openShortcutEditor(action.cmd);
         } else if ("cycle_palette".equals(t)) {
             cycleThemePalette();
+        } else if ("toggle_language_tap".equals(t)) {
+            Toast.makeText(this,
+                    com.gen5w.launcher.render.AppLang.isKorean(this)
+                            ? "길게 누르면 언어가 변경됩니다"
+                            : "Hold to switch language",
+                    Toast.LENGTH_SHORT).show();
+        } else if ("toggle_language_hold".equals(t)) {
+            boolean nowKo = com.gen5w.launcher.render.AppLang.toggle(this);
+            Toast.makeText(this, nowKo ? "언어: 한국어" : "Language: English", Toast.LENGTH_SHORT).show();
+            requestWindowModeRecreate();
         } else if ("car_cmd".equals(t)) {
             dispatchCarCommand(action.cmd, action.extraVal);
         } else if ("preset".equals(t) && action.cmd != null
@@ -404,14 +472,11 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
             }
         } else if ("open_drawer".equals(t) || "open_all_apps".equals(t)) {
             openAppDrawer();
-        } else if ("open_switcher".equals(t)) {
+        } else if ("home_chooser".equals(t)) {
+            // clears the default home and shows Android's chooser: Home-Launcher or the stock home
+            pollSwitcher("PROMPT_CHOOSER");
+        } else if ("open_switcher".equals(t) || "open_themes".equals(t) || "open_theme_store".equals(t)) {
             openSwitcherOverlay();
-        } else if ("open_themes".equals(t)) {
-            openThemeManagerActivity("store".equalsIgnoreCase(action.cmd)
-                    ? ThemeManagerActivity.TAB_STORE
-                    : ThemeManagerActivity.TAB_INSTALLED);
-        } else if ("open_theme_store".equals(t)) {
-            openThemeManagerActivity(ThemeManagerActivity.TAB_STORE);
         } else if ("open_stock_tester".equals(t)) {
             openStockTesterOverlay();
         } else if ("switcher_cmd".equals(t)) {
@@ -477,8 +542,12 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         if (currentPack == null || currentPack.shortcutSlotIds.isEmpty() || shortcutEditor != null) {
             return;
         }
+        final boolean ko = com.gen5w.launcher.render.AppLang.isKorean(this);
         if (isMoving()) {
-            Toast.makeText(this, "\uc815\ucc28 \uc911\uc5d0\ub9cc \uc20f\ucef7\uc744 \ud3b8\uc9d1\ud560 \uc218 \uc788\uc5b4\uc694", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,
+                    ko ? "\uc815\ucc28 \uc911\uc5d0\ub9cc \uc20f\ucef7\uc744 \ud3b8\uc9d1\ud560 \uc218 \uc788\uc5b4\uc694"
+                            : "Edit shortcuts while parked only",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
         final java.util.List<String> slots = currentPack.shortcutSlotIds;
@@ -506,13 +575,13 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         panel.setClickable(true);
 
         TextView title = new TextView(this);
-        title.setText(slotNo + "\ubc88 \uc20f\ucef7 \ud3b8\uc9d1");
+        title.setText(ko ? (slotNo + "\ubc88 \uc20f\ucef7 \ud3b8\uc9d1") : ("Edit Shortcut #" + slotNo));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 34f);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         panel.addView(title);
 
-        panel.addView(editorLabel("\uc790\ub9ac \ubc14\uafb8\uae30 (\ub204\ub978 \uce78\uacfc \uc704\uce58 \uad50\uccb4)"));
+        panel.addView(editorLabel(ko ? "\uc790\ub9ac \ubc14\uafb8\uae30 (\ub204\ub978 \uce78\uacfc \uc704\uce58 \uad50\uccb4)" : "Swap Position (tap a slot)"));
         android.widget.LinearLayout swapRow = new android.widget.LinearLayout(this);
         for (int i = 0; i < slots.size(); i++) {
             final String other = slots.get(i);
@@ -531,7 +600,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         }
         panel.addView(swapRow);
 
-        panel.addView(editorLabel("\ub2e4\ub978 \uc20f\ucef7\uc73c\ub85c \uad50\uccb4"));
+        panel.addView(editorLabel(ko ? "\ub2e4\ub978 \uc20f\ucef7\uc73c\ub85c \uad50\uccb4" : "Replace With"));
         android.widget.GridLayout grid = new android.widget.GridLayout(this);
         grid.setColumnCount(4);
         for (final ShortcutSlots.Option o : currentPack.shortcutOptions) {
@@ -541,7 +610,8 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
                     usedIn = "  (" + (slots.indexOf(sl) + 1) + ")";
                 }
             }
-            TextView b = editorChip(o.title + usedIn, o.id.equals(current), accent);
+            String optTitle = com.gen5w.launcher.render.AppLang.localizeLayoutTitle(o.title, ko);
+            TextView b = editorChip(optTitle + usedIn, o.id.equals(current), accent);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -557,7 +627,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
 
         android.widget.LinearLayout bottom = new android.widget.LinearLayout(this);
         bottom.setGravity(Gravity.RIGHT);
-        TextView reset = editorChip("\uae30\ubcf8 \ubc30\uce58\ub85c", false, accent);
+        TextView reset = editorChip(ko ? "\uae30\ubcf8 \ubc30\uce58\ub85c" : "Reset Defaults", false, accent);
         reset.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -565,7 +635,7 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
                 closeShortcutEditor(true);
             }
         });
-        TextView done = editorChip("\ub2eb\uae30", true, accent);
+        TextView done = editorChip(ko ? "\ub2eb\uae30" : "Done", true, accent);
         done.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -625,19 +695,98 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
         return lp;
     }
 
+    private static final String PREF_DRIVE_PALETTE_SYNC = "drive_palette_sync";
+
+    private boolean driveModeSyncOn() {
+        return prefs == null || prefs.getBoolean(PREF_DRIVE_PALETTE_SYNC, true);
+    }
+
+    /** Center gauge hold-menu: the 5 home palettes and the drive-mode colour sync. */
+    private final CenterClusterGaugeView.PaletteHost paletteHost = new CenterClusterGaugeView.PaletteHost() {
+        @Override
+        public int selectedPalette() {
+            if (currentPack == null || currentPack.paletteIndex < 0
+                    || currentPack.paletteIndex >= currentPack.paletteIds.size()) {
+                return -1;
+            }
+            return java.util.Arrays.asList(CenterClusterGaugeView.PALETTE_IDS)
+                    .indexOf(currentPack.paletteIds.get(currentPack.paletteIndex));
+        }
+
+        @Override
+        public boolean driveModeSync() {
+            return driveModeSyncOn();
+        }
+
+        @Override
+        public void pickPalette(int index) {
+            if (currentPack == null || index < 0 || index >= CenterClusterGaugeView.PALETTE_IDS.length) {
+                return;
+            }
+            int idx = currentPack.paletteIds.indexOf(CenterClusterGaugeView.PALETTE_IDS[index]);
+            if (idx < 0) {
+                return;
+            }
+            prefs.edit().putBoolean(PREF_DRIVE_PALETTE_SYNC, false).apply(); // a picked colour stays
+            boolean ko = com.gen5w.launcher.render.AppLang.isKorean(MainActivity.this);
+            String pName = com.gen5w.launcher.render.AppLang.paletteName(index, ko);
+            Toast.makeText(MainActivity.this,
+                    ko ? ("색상: " + pName + " (주행모드 연동 OFF)")
+                            : ("Color: " + pName + " (Drive Mode Sync OFF)"),
+                    Toast.LENGTH_SHORT).show();
+            if (idx == currentPack.paletteIndex) {
+                return;
+            }
+            TransformTransition.capture(packLayer, null, paletteAccent(idx), !isMoving());
+            ThemePalettes.select(currentPack.id, idx);
+            requestWindowModeRecreate();
+        }
+
+        @Override
+        public void setDriveModeSync(boolean on) {
+            prefs.edit().putBoolean(PREF_DRIVE_PALETTE_SYNC, on).apply();
+            if (on) {
+                String dm = lastDriveMode != null ? lastDriveMode : DriveModeStore.current();
+                applyDriveModePalette(dm != null ? dm : "ECO");
+            }
+        }
+    };
+
     /** Drive mode changed: switch to the palette the theme assigns to it ("driveModePalettes"). */
     private void applyDriveModePalette(String mode) {
-        if (currentPack == null || currentPack.paletteCount <= 1 || mode == null) {
+        if (!driveModeSyncOn()) {
             return;
         }
-        String target = currentPack.driveModePalettes.get(mode);
-        int idx = target == null ? -1 : currentPack.paletteIds.indexOf(target);
-        if (idx < 0 || idx == currentPack.paletteIndex) {
+        int idx = driveModePaletteIndex(mode);
+        if (idx < 0) {
             return;
         }
         TransformTransition.capture(packLayer, mode, paletteAccent(idx), !isMoving());
         ThemePalettes.select(currentPack.id, idx);
         requestWindowModeRecreate();
+    }
+
+    /** Before any view exists (first start): just store the palette. True if it changed. */
+    private boolean selectDriveModePalette(String mode) {
+        if (!driveModeSyncOn()) {
+            return false;
+        }
+        int idx = driveModePaletteIndex(mode);
+        if (idx < 0) {
+            return false;
+        }
+        ThemePalettes.select(currentPack.id, idx);
+        return true;
+    }
+
+    /** Palette index the theme assigns to this mode, or -1 if none / already showing. */
+    private int driveModePaletteIndex(String mode) {
+        if (currentPack == null || currentPack.paletteCount <= 1 || mode == null) {
+            return -1;
+        }
+        String target = currentPack.driveModePalettes.get(mode);
+        int idx = target == null ? -1 : currentPack.paletteIds.indexOf(target);
+        return idx == currentPack.paletteIndex ? -1 : idx;
     }
 
     private int paletteAccent(int idx) {
@@ -812,7 +961,6 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
 
                 @Override
                 public void onOpenThemesRequested() {
-                    openThemeManagerActivity(ThemeManagerActivity.TAB_INSTALLED);
                 }
 
                 @Override
@@ -938,6 +1086,9 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
             }
             effective = "volume_mute_toggle";
         }
+        if (com.gen5w.launcher.ipc.CarPlayFix.handleCenter(effective)) {
+            return;
+        }
         final String cleanCmd = MediaInfoStore.resolveCarCommand(effective);
         final String cleanArg = arg == null ? "" : arg.trim();
         SwitcherClient.sendCarCommandAsync(cleanCmd, cleanArg, new SwitcherClient.SimpleCallback() {
@@ -952,19 +1103,6 @@ public final class MainActivity extends Activity implements TelemetryModel.Liste
                 }
             }
         });
-    }
-
-    private void openThemeManagerActivity(String initialTab) {
-        try {
-            Intent intent = new Intent(this, ThemeManagerActivity.class);
-            intent.putExtra(ThemeManagerActivity.EXTRA_TAB,
-                    ThemeManagerActivity.TAB_STORE.equals(initialTab)
-                            ? ThemeManagerActivity.TAB_STORE
-                            : ThemeManagerActivity.TAB_INSTALLED);
-            startActivity(intent);
-        } catch (Throwable t) {
-            Toast.makeText(this, "Unable to open Themes: " + t.getMessage(), Toast.LENGTH_SHORT).show();
-        }
     }
 
     private boolean closeOverlays() {

@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.os.StatFs;
 
 import com.gen5w.launcher.model.ThemePack;
-import com.gen5w.launcher.store.StoreThemeListing;
 
 import org.json.JSONObject;
 
@@ -166,7 +165,7 @@ public final class ThemePackManager {
 
         // 1. Bundled default
         try {
-            String json = readStreamText(context.getAssets().open("packs/default/layout.json"));
+            String json = readStreamText(context.getAssets().open(ThemePackLoader.DEFAULT_LAYOUT_ASSET));
             ThemePack def = ThemePack.fromJson(json, "bundled:default", "");
             boolean defActive = "default".equals(sourceMode) || (!"usb".equals(sourceMode) && BUNDLED_ID.equals(activeId));
             out.add(new PackEntry(BUNDLED_ID, "default", def.name, def.author, def.version, 1,
@@ -271,30 +270,6 @@ public final class ThemePackManager {
             throw new IOException("Not enough internal storage on unit (" + (free / (1024 * 1024))
                     + " MB free, need ~" + (needed / (1024 * 1024)) + " MB). Delete unused themes first.");
         }
-    }
-
-    public static PackEntry installDownloadedZip(
-            Context context,
-            File stagedZipFile,
-            StoreThemeListing listing,
-            boolean activateNow) throws Exception {
-        String rawId = (listing != null && listing.id != null && !listing.id.trim().isEmpty())
-                ? listing.id.trim()
-                : SafeThemeZipExtractor.inspectSummary(stagedZipFile).id;
-        String safeId = sanitizeOrHashId(rawId, listing != null ? listing.name : stagedZipFile.getName());
-        File dstDir = new File(getInternalPacksRoot(context), safeId);
-
-        SafeThemeZipExtractor.ExtractResult res = SafeThemeZipExtractor.extractSafely(stagedZipFile, dstDir);
-        if (listing != null) {
-            writeStoreMeta(dstDir, listing);
-        }
-        if (activateNow) {
-            setActivePack(context, safeId, "auto");
-        } else {
-            bumpChangeSeq(context);
-        }
-        boolean isActive = safeId.equals(sanitizeId(getActivePackId(context)));
-        return inspectDirectory(dstDir, SourceType.INSTALLED, isActive);
     }
 
     public static ThemePack importFromUsbZipAndActivate(Context context, File usbZipFile) throws Exception {
@@ -448,29 +423,6 @@ public final class ThemePackManager {
         } catch (Throwable t) {
             return new PackEntry(dir.getName(), "", dir.getName() + " (invalid)", "-", "-", 1,
                     "", "", 1, srcType, dir, null, null, null, active, t.getMessage());
-        }
-    }
-
-    private static void writeStoreMeta(File packDir, StoreThemeListing listing) {
-        try {
-            JSONObject obj = new JSONObject();
-            obj.put("storeId", listing.id);
-            obj.put("name", listing.name);
-            obj.put("author", listing.author);
-            obj.put("version", listing.version);
-            obj.put("revision", listing.revision);
-            obj.put("category", listing.category);
-            obj.put("description", listing.description);
-            obj.put("minAppVersion", listing.minAppVersion);
-            obj.put("sha256", listing.sha256);
-            obj.put("updatedAt", listing.updatedAt);
-            FileOutputStream fos = new FileOutputStream(new File(packDir, STORE_META_FILE));
-            try {
-                fos.write(obj.toString(2).getBytes("UTF-8"));
-            } finally {
-                fos.close();
-            }
-        } catch (Throwable ignored) {
         }
     }
 

@@ -10,8 +10,6 @@ import android.util.Base64;
 import com.gen5w.launcher.ipc.TemperatureNormalizer;
 import com.gen5w.launcher.ipc.VehicleQueryClient;
 
-import hmgapi.client.HmgApi;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -59,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HomeSwitcher {
     static final String SOCKET_NAME = "gen5w_launcher_ctl";
     private static final String CUSTOM_PKG = "com.gen5w.launcher";
-    private static final int EXPECTED_APP_VERSION_CODE = 31;
+    private static final int EXPECTED_APP_VERSION_CODE = 41;
     private static final int MAX_IPC_LINE_BYTES = 16384;
     private static final long LOOP_TICK_MS = 2_000L;
     private static final long BOOT_GRACE_MS = 10_000L;
@@ -131,21 +129,37 @@ public final class HomeSwitcher {
     private boolean startedAsColdBoot = true;
     private boolean coldBootStrikeRecorded = false;
     private boolean chooserArmed = false;
+    /** true once Android really shows the chooser (preferred HOME cleared); only then is STOCK a user choice */
+    private boolean chooserReady = false;
+    private int chooserRetries = 0;
+    private long lastChooserRetryMs = 0L;
     private boolean needsInitialChooserReset = false;
 
     public static void main(String[] args) {
-        String dataPath = System.getenv("HMGAPI_DATA");
+        String dataPath = System.getenv("HOMELAUNCHER_DATA");
+        if (dataPath == null || dataPath.trim().isEmpty()) {
+            dataPath = System.getenv("HMGAPI_DATA");
+        }
         if (dataPath == null || dataPath.trim().isEmpty()) {
             dataPath = "/data/gen5w_launcher";
         }
-        String modDirPath = System.getenv("HMGAPI_MOD_DIR");
-        File modDir = modDirPath == null ? null : new File(modDirPath);
+        String modDirPath = (args != null && args.length > 0 && args[0] != null && !args[0].trim().isEmpty())
+                ? args[0].trim()
+                : System.getenv("HOMELAUNCHER_DIR");
+        if (modDirPath == null || modDirPath.trim().isEmpty()) {
+            modDirPath = System.getenv("HMGAPI_MOD_DIR");
+        }
+        if (modDirPath == null || modDirPath.trim().isEmpty()) {
+            modDirPath = "/data/nemesis/apps/digilog.home-launcher";
+        }
+        File modDir = new File(modDirPath);
         HomeSwitcher svc = new HomeSwitcher(new File(dataPath), modDir);
         svc.run();
     }
 
     private HomeSwitcher(File dataDir, File modDir) {
         this.store = new SwitcherStateStore(dataDir);
+        this.directCar.initDriveFuel(dataDir);
         this.modDir = modDir;
         this.state = store.load();
         if (this.state.schemaVersion < 3) {
@@ -168,6 +182,17 @@ public final class HomeSwitcher {
                 this.needsInitialChooserReset = true;
             }
             this.state.schemaVersion = 3;
+            this.store.save(this.state);
+        }
+        if (this.state.schemaVersion < 4) {
+            // v0.4.16: builds up to 0.4.15 could record "user chose stock" when clearing the preferred
+            // HOME had silently failed. Forget that one guess so the chooser is offered again.
+            if (this.state.userChoseStock && "user_selected_stock_home".equals(this.state.lastEvent)) {
+                this.state.userChoseStock = false;
+                this.state.homeEnabled = false;
+                this.state.lastEvent = "migrated_v0416_rearm_chooser";
+            }
+            this.state.schemaVersion = 4;
             this.store.save(this.state);
         }
         if (!this.state.homeEnabled && !this.state.userChoseStock && this.state.trippedReason.isEmpty()) {
@@ -218,11 +243,15 @@ public final class HomeSwitcher {
         startIpcServer();
         syncModApkIfNeededAsync();
         startVehiclePoller();
+        EqLiveKeeper.startBackground();
 
         try {
             while (running) {
                 long nowElapsed = SystemClock.elapsedRealtime();
                 tick(nowElapsed);
+                if (nowElapsed - lastVehiclePollMs >= 1800L) {
+                    directCar.pollDriveFuelBackground(); // no screen polling: keep counting distance
+                }
                 if (!apkSyncInProgress && nowElapsed - lastApkCheckElapsed > 60000L) {
                     lastApkCheckElapsed = nowElapsed;
                     syncModApkIfNeededAsync(); // picks up a mod update without a head-unit restart
@@ -245,6 +274,7 @@ public final class HomeSwitcher {
             @Override
             public void run() {
                 running = false;
+                directCar.flushDriveFuel();
                 closeSocketQuietly();
                 boolean disabled = isModDisabled();
                 synchronized (HomeSwitcher.this) {
@@ -320,9 +350,9 @@ public final class HomeSwitcher {
                 state.lastEvent = "detected_existing_custom_home";
                 store.save(state);
             } else if (!state.homeEnabled && !state.userChoseStock && state.trippedReason.isEmpty()) {
-                if (!pmHelper.isResolverComponent(cur)) {
-                    pmHelper.clearHomePreferredActivities();
-                }
+                chooserReady = pmHelper.isResolverComponent(cur) || pmHelper.clearHomePreferredActivities();
+                chooserRetries = 0;
+                lastChooserRetryMs = now;
                 chooserArmed = true;
                 System.out.println("[HomeSwitcher] Native Android Home Chooser armed; next physical HOME press will prompt user");
             }
@@ -344,7 +374,17 @@ public final class HomeSwitcher {
             }
         } else if (!state.homeEnabled && pmHelper.isResolverComponent(currentHome)) {
             chooserArmed = true;
-        } else if (chooserArmed && PreferredHomeHelper.STOCK_HOME.equals(currentHome)) {
+            chooserReady = true;
+        } else if (chooserArmed && !chooserReady && PreferredHomeHelper.STOCK_HOME.equals(currentHome)) {
+            // clearing the preferred HOME did not take: stock is still Android's choice, not the user's.
+            // Try again a few times instead of recording "user chose stock".
+            if (chooserRetries < 6 && now - lastChooserRetryMs >= 10_000L) {
+                chooserRetries++;
+                lastChooserRetryMs = now;
+                chooserReady = pmHelper.clearHomePreferredActivities();
+                System.out.println("[HomeSwitcher] chooser re-arm attempt " + chooserRetries + " ready=" + chooserReady);
+            }
+        } else if (chooserArmed && chooserReady && PreferredHomeHelper.STOCK_HOME.equals(currentHome)) {
             chooserArmed = false;
             state.userChoseStock = true;
             state.homeEnabled = false;
@@ -488,6 +528,9 @@ public final class HomeSwitcher {
             needsInitialChooserReset = false;
             lastError = "";
             boolean ok = pmHelper.promptHomeChooserNow();
+            chooserReady = pmHelper.isResolverComponent(pmHelper.resolveCurrentHome());
+            chooserRetries = 0;
+            lastChooserRetryMs = now;
             return buildStatusJson(now, true,
                     ok ? "Select your preferred Home app" : "Cleared default Home — press the HOME button");
         } else if ("ACTIVATE_TEST".equals(cmd)) {
@@ -555,7 +598,9 @@ public final class HomeSwitcher {
             state.lastEvent = "strikes_cleared";
             store.save(state);
             if (!state.homeEnabled) {
-                pmHelper.clearHomePreferredActivities();
+                chooserReady = pmHelper.clearHomePreferredActivities();
+                chooserRetries = 0;
+                lastChooserRetryMs = now;
                 chooserArmed = true;
             }
             lastError = "";
@@ -786,7 +831,7 @@ public final class HomeSwitcher {
         JSONObject snap = new JSONObject();
         snap.put("ok", valid);
         snap.put("code", valid ? 0 : -1);
-        snap.put("error", valid ? "" : (lastHmgErr == null || lastHmgErr.isEmpty() ? "no readings yet" : "hmgapid " + lastHmgErr));
+        snap.put("error", valid ? "" : "waiting for vehicle data");
         snap.put("values", vals);
         snap.put("updatedMs", System.currentTimeMillis());
         cachedVehicleJson = snap;
@@ -1040,8 +1085,11 @@ public final class HomeSwitcher {
                                     pmHelper.bringHomeToFront(PreferredHomeHelper.CUSTOM_HOME);
                                 }
                             } else if (shouldArmChooser) {
-                                pmHelper.clearHomePreferredActivities();
+                                boolean ready = pmHelper.clearHomePreferredActivities();
                                 synchronized (HomeSwitcher.this) {
+                                    chooserReady = ready;
+                                    chooserRetries = 0;
+                                    lastChooserRetryMs = SystemClock.elapsedRealtime();
                                     chooserArmed = true;
                                     needsInitialChooserReset = false;
                                 }
@@ -1060,72 +1108,6 @@ public final class HomeSwitcher {
     }
 
     private void startVehiclePoller() {
-        // Dedicated slower HMG-API helper thread so callback-heavy or blocking readings (like battery temp)
-        // never stall the 100ms direct Binder fast-sensor loop.
-        Thread hmgThread = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                while (running) {
-                    long now = SystemClock.elapsedRealtime();
-                    if (lastVehicleDemandMs <= 0L || (now - lastVehicleDemandMs) > VEHICLE_DEMAND_WINDOW_MS) {
-                        synchronized (vehiclePollLock) {
-                            if (!running) break;
-                            now = SystemClock.elapsedRealtime();
-                            if (lastVehicleDemandMs <= 0L || (now - lastVehicleDemandMs) > VEHICLE_DEMAND_WINDOW_MS) {
-                                try {
-                                    vehiclePollLock.wait(IDLE_VEHICLE_POLL_MS);
-                                } catch (InterruptedException ignored) {
-                                    break;
-                                }
-                                continue;
-                            }
-                        }
-                    }
-                    long startMs = SystemClock.elapsedRealtime();
-                    try {
-                        List<String> keys = new ArrayList<String>();
-                        for (String ck : VehicleQueryClient.CORE_KEYS) {
-                            if (VehicleQueryClient.isHmgApiDeclaredKey(ck) && !keys.contains(ck)) {
-                                keys.add(ck);
-                            }
-                        }
-                        for (String extra : new String[] {
-                                "hv.ready", "charging", "hv.soc", "outside_temp_f", "outside_temp",
-                                "wheel_heat", "defogger", "hv.conditioning_active", "driving.restricted", "odometer"
-                        }) {
-                            if (!keys.contains(extra)) keys.add(extra);
-                        }
-                        synchronized (vehiclePollLock) {
-                            for (String k : extraVehicleKeys) {
-                                if (VehicleQueryClient.isHmgApiDeclaredKey(k) && !keys.contains(k)) {
-                                    keys.add(k);
-                                }
-                            }
-                        }
-                        VehicleQueryClient.BatchResult res = vehicleClient.query(keys);
-                        lastHmgErr = res.errorNote == null ? "" : res.errorNote;
-                        synchronized (liveVehicleLock) {
-                            if (res.anySuccess && !res.values.isEmpty()) {
-                                hmgCachedValues.putAll(res.values);
-                            }
-                            publishMergedVehicleLocked();
-                        }
-                    } catch (Throwable ex) {
-                        lastHmgErr = String.valueOf(ex.getMessage());
-                    }
-                    long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - startMs);
-                    long sleep = Math.max(250L, HMG_VEHICLE_POLL_MS - elapsed);
-                    try {
-                        Thread.sleep(sleep);
-                    } catch (InterruptedException ignored) {
-                        break;
-                    }
-                }
-            }
-        }, "home-switcher-hmgapi");
-        hmgThread.setDaemon(true);
-        hmgThread.start();
-
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1208,8 +1190,13 @@ public final class HomeSwitcher {
 
     private boolean isAutoActivateAllowedByModSetting() {
         try {
-            JSONObject s = HmgApi.connect().timeout(600).settings();
-            return s == null || s.optBoolean("auto_activate_on_boot", true);
+            if (modDir == null) return true;
+            File f = new File(modDir, "settings.json");
+            if (!f.isFile()) return true;
+            String raw = readTextFileLimited(f, 8192);
+            if (raw == null || raw.isEmpty()) return true;
+            JSONObject s = new JSONObject(raw);
+            return s.optBoolean("auto_activate_on_boot", true);
         } catch (Throwable ignored) {
             return true;
         }

@@ -109,10 +109,7 @@ public final class AppCatalogOverrides {
                 "icons/shield.svg", "NEMESIS Installer", false);
         comp("com.gen5w.themer/com.gen5w.themer.MainActivity",
                 "Gen5W Themer", new String[] { "Gen5W Themer", "Theme Manager", "Themes" },
-                "icons/store.svg", "Themes & Store", false);
-        comp("com.gen5w.launcher/com.gen5w.launcher.ThemeManagerActivity",
-                "Gen5W Themes", new String[] { "Gen5W Themes", "Theme Store", "Launcher Themes" },
-                "icons/store.svg", "Themes & Store", false);
+                "icons/store.svg", "Themes", false);
         comp("com.paytondev.precondition/com.paytondev.launchpad.MainActivity",
                 "Precondition", new String[] { "Precondition", "Battery Preconditioning", "EV Warmup" },
                 "icons/battery.svg", StockMenuCatalog.CAT_CLIMATE_EV, false);

@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   media.raw.<source>.<extra>  every simple extra as received (for theme debugging)
  *   hev.widget.<extra>          extras of the stock HEV widget broadcast
  *
- * Extra names come from the stock app code on a Kia Sorento MQ4 HEV (KOR V039):
+ * Extra names come from the stock app code on a Kia Sorento HEV (KOR V039):
  *   BT / USB music (BTAudio, HKMC_USBMusic): filename (= song title), artist_name, playstate
  *   (1 = playing, 0 = paused), audio_current_time, audio_total_time.
  *   Radio (HKMC_RadioGE): broad_name (station), frq_total ("FM 89.1"), preset_num,
@@ -120,9 +120,16 @@ public final class MediaInfoStore {
         }
         dst.putAll(VALUES);
         boolean radio = isRadioSource();
-        dst.put("media.prev_label", radio ? "\uc774\uc804 \ucc44\ub110" : "\uc774\uc804\uace1");
-        dst.put("media.center_label", radio ? "\uc74c\uc18c\uac70" : "\uc7ac\uc0dd/\uc815\uc9c0");
-        dst.put("media.next_label", radio ? "\ub2e4\uc74c \ucc44\ub110" : "\ub2e4\uc74c\uace1");
+        boolean ko = com.gen5w.launcher.render.AppLang.isKorean();
+        if (ko) {
+            dst.put("media.prev_label", radio ? "\uc774\uc804 \ucc44\ub110" : "\uc774\uc804\uace1");
+            dst.put("media.center_label", radio ? "\uc74c\uc18c\uac70" : "\uc7ac\uc0dd/\uc815\uc9c0");
+            dst.put("media.next_label", radio ? "\ub2e4\uc74c \ucc44\ub110" : "\ub2e4\uc74c\uace1");
+        } else {
+            dst.put("media.prev_label", radio ? "Prev Ch" : "Prev");
+            dst.put("media.center_label", radio ? "Mute" : "Play / Pause");
+            dst.put("media.next_label", radio ? "Next Ch" : "Next");
+        }
         dst.put("media.playing", isPlaying(dst.get("audio.muted")) ? "1" : "0");
     }
 
@@ -169,6 +176,7 @@ public final class MediaInfoStore {
     }
 
     private static void handle(Intent intent) {
+        CarPlayFix.before(intent);
         if (intent == null) {
             return;
         }
@@ -290,7 +298,21 @@ public final class MediaInfoStore {
         return null;
     }
 
+    /**
+     * "aa" or "carplay": whichever phone projection sent media info most recently in this
+     * session, or null if neither has (no phone projected since the launcher started).
+     */
+    public static String lastProjectionSource() {
+        Long aa = LAST_SEEN.get("aa");
+        Long cp = LAST_SEEN.get("carplay");
+        if (aa == null && cp == null) return null;
+        if (cp == null) return "aa";
+        if (aa == null) return "carplay";
+        return cp.longValue() > aa.longValue() ? "carplay" : "aa";
+    }
+
     private static boolean isStale(String source, long now) {
+        if (CarPlayFix.keepFresh(source)) return false;
         Long seen = LAST_SEEN.get(source);
         return seen == null || (now - seen.longValue()) > SOURCE_STALE_MS;
     }
